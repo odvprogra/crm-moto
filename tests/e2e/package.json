@@ -1,0 +1,11 @@
+{
+  "name": "motoflow-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ui": "node ui_flujo_demo.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

@@ -1,0 +1,84 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-accent: #1e3a8a;
+  --color-accent-strong: #1a3175;
+  --color-accent-subtle: color-mix(in srgb, #1e3a8a 7%, transparent);
+  --color-accent-muted: color-mix(in srgb, #1e3a8a 35%, transparent);
+  --color-on-accent: #ffffff;
+
+  --color-canvas: #ffffff;
+  --color-surface: #f8f9fa;
+  --color-ink: #111827;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+  --color-danger: #9b1c1c;
+  --color-scrim: rgb(0 0 0 / 0.35);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: Consolas, ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --text-*: initial;
+  --text-display: 1.375rem;
+  --text-display--line-height: 1.75rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-control: 1rem;
+  --text-control--line-height: 1.5rem;
+  --text-heading: 0.9375rem;
+  --text-heading--line-height: 1.375rem;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.25rem;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-caption: 0.71875rem;
+  --text-caption--line-height: 1rem;
+  --text-overline: 0.6875rem;
+  --text-overline--line-height: 1rem;
+
+  --radius-*: initial;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+
+  --shadow-*: initial;
+
+  --animate-fade-in: fade-in 180ms ease-out;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    accent-color: var(--color-accent);
+  }
+
+  body {
+    @apply bg-canvas text-body text-ink;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-muted);
+    outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}

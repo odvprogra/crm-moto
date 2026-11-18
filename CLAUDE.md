@@ -1,26 +1,48 @@
-@AGENTS.md
+# MotoFlow · Contexto para asistentes de IA
 
-## Claude Code
+Proyecto 05 de Ingeniería Web 3: venta y servicio técnico de motocicletas. La regla final es el PDF
+del docente; la definición vigente está en `Proyecto.md`, `Event_Storming.md`,
+`Diagrama_Arquitectura.md` y `Diagrama_Despliegue.md`. El `.docx` quedó como antecedente.
 
-### Skills
+El backend (.NET 10, seis microservicios, YARP, RabbitMQ, PostgreSQL) está en la raíz. El frontend
+(Next.js 16) vive en `motos-crm-frontend-main/` y tiene su propio `CLAUDE.md`, sus reglas y sus skills;
+para cualquier cambio de pantalla se siguen esas reglas.
 
-| Skill          | Cuándo                                                        |
-| -------------- | ------------------------------------------------------------- |
-| `ui-feature`   | Agregar o cambiar una pantalla, un formulario o un componente |
-| `verify`       | Antes de dar una tarea por terminada                          |
-| `adr`          | Cuando se toma o se cambia una decisión técnica               |
-| `pull-request` | Solo cuando el usuario lo pide con `/pull-request`            |
+## Comandos
 
-### Agentes
+| Qué                       | Comando                                      |
+| ------------------------- | -------------------------------------------- |
+| Compilar                  | `dotnet build MotoFlow.slnx`                 |
+| Pruebas de dominio        | `dotnet test MotoFlow.slnx`                  |
+| Levantar todo (desarrollo) | `docker compose up --build -d` (necesita `.env`, copia de `.env.example`) |
+| Validar producción        | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet` con un `.env` de `.env.production.example` |
+| Prueba de punta a punta   | `python tests/e2e/flujo_demo.py` (API) y `cd tests/e2e && npm run ui` (navegador) |
+| Verificar el frontend     | `cd motos-crm-frontend-main && npm run format && npm run lint && npm run typecheck && npm test && npm run build` |
+| Nueva migración           | `dotnet tool restore` y `dotnet ef migrations add <Nombre> -p services/<s>/src/MotoFlow.<S>.Infrastructure -o Migrations` |
 
-| Agente                  | Cuándo                                                  |
-| ----------------------- | ------------------------------------------------------- |
-| `story-analyst`         | Al empezar una historia nueva o ante un pedido ambiguo  |
-| `test-writer`           | Después de implementar, o cuando faltan casos de prueba |
-| `architecture-reviewer` | Antes de un pull request                                |
-| `ui-reviewer`           | Antes de un pull request que cambia pantallas           |
+## Reglas que no se negocian
 
-### Hooks
-
-Cada vez que Claude edita un archivo `.ts`, `.tsx`, `.css`, `.json` o `.md`, un hook lo formatea con
-Prettier y ordena las clases de Tailwind (`.claude/hooks/format.mjs`).
+1. **Un servicio nunca lee la base de datos de otro.** Si necesita un dato ajeno, lo consulta por
+   API o guarda una copia mínima (`*_ref`) actualizada por eventos.
+2. **El dominio no depende de nada externo**: ni EF Core, ni MassTransit, ni ASP.NET. Las capas son
+   Api → Application → Domain; Infrastructure implementa los puertos.
+3. **Todo cambio de estado relevante levanta un evento de dominio.** El traductor
+   `<Servicio>IntegrationEvents` de cada Application lo convierte en evento o comando de
+   integración y lo publica con `IMessageBus` (outbox de MassTransit). Nunca se publica directo al
+   broker.
+4. **Los nombres de eventos y comandos salen del catálogo** de `Diagrama_Arquitectura.md` §5. Si
+   falta uno, se agrega primero al catálogo y a `shared/MotoFlow.Contracts`.
+5. **`shared/` no lleva lógica de negocio**: `Contracts` son solo datos y `BuildingBlocks` son piezas
+   técnicas.
+6. **Las reglas de negocio viven en los agregados** y fallan con `DomainException(code, mensaje)`.
+   Los códigos son estables (`service_order.diagnosis_missing`) porque el frontend los usa.
+7. **Lecturas con Dapper, escrituras con EF Core** (CQRS ligero). Las consultas devuelven DTOs; los
+   endpoints de acciones devuelven el recurso actualizado.
+8. **Código en inglés; mensajes al usuario, documentación y commits del equipo en español.**
+9. **Si cambia el comportamiento, se actualizan en el mismo cambio** las pruebas, el
+   `Event_Storming.md` (reglas R1–R30) y el contrato de la API en `README.md`.
+10. **Cambios de modelo, con migración**, nunca editando una migración ya aplicada.
+11. **Ningún secreto ni puerto en `docker-compose.yml`.** Las contraseñas salen del `.env` con
+    `${VAR:?}`; los puertos y los datos de ejemplo van en `docker-compose.override.yml`, y lo de
+    producción en `docker-compose.prod.yml`. Lo que es solo de desarrollo (`Seed:DemoData`,
+    `OpenApi:Enabled`) queda apagado por defecto en la base.

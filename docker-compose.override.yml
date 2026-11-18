@@ -1,0 +1,63 @@
+# Desarrollo y demo. Compose lo suma solo al ejecutar `docker compose up`.
+# Publica los puertos de cada pieza, carga los datos de ejemplo, abre la documentación
+# OpenAPI y simula el correo con Mailpit. No se usa en producción.
+
+x-dev-env: &dev-env
+  Seed__DemoData: "true"
+  OpenApi__Enabled: "true"
+
+services:
+  postgres:
+    ports: ["5432:5432"]
+
+  rabbitmq:
+    ports: ["15672:15672"]
+
+  mailpit:
+    image: axllent/mailpit:v1.33
+    restart: unless-stopped
+    ports: ["8025:8025"]
+    networks: [backend]
+
+  identity-service:
+    environment:
+      <<: *dev-env
+      Seed__DemoPassword: ${DEMO_PASSWORD:-MotoFlow2026!}
+    ports: ["5101:8080"]
+
+  sales-service:
+    environment: *dev-env
+    ports: ["5102:8080"]
+
+  motorcycle-service:
+    environment: *dev-env
+    ports: ["5103:8080"]
+
+  workshop-service:
+    environment: *dev-env
+    ports: ["5104:8080"]
+
+  inventory-service:
+    environment: *dev-env
+    ports: ["5105:8080"]
+
+  notification-service:
+    environment:
+      <<: *dev-env
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__EnableSsl: "false"
+    depends_on:
+      mailpit:
+        condition: service_started
+    ports: ["5106:8080"]
+
+  gateway:
+    environment:
+      RateLimiting__Login__PermitLimit: "200"
+    ports: ["8080:8080"]
+
+  web:
+    environment:
+      SESSION_COOKIE_SECURE: "false"
+    ports: ["3000:3000"]

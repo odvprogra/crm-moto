@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/.vs/
+**/node_modules/
+**/.next/
+**/TestResults/
+motos-crm-frontend-main/
+motos-crm-frontend-main.zip
+tests/
+backups/
+*.docx
+*.pdf
+*.md
+.git/
+.github/
+.env
+.env.*

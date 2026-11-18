@@ -1,0 +1,199 @@
+name: motoflow
+
+# Base común. Sola no publica ningún puerto ni carga datos de ejemplo:
+#   desarrollo y demo  -> docker compose up --build -d   (suma docker-compose.override.yml)
+#   producción         -> suma docker-compose.prod.yml   (ver Diagrama_Despliegue.md, sección 9)
+# Los secretos salen del archivo .env; si falta uno, compose se detiene y dice cuál.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-service: &service
+  build: &service-build
+    context: .
+    dockerfile: infra/docker/service.Dockerfile
+  restart: unless-stopped
+  logging: *logging
+  networks: [backend]
+  depends_on: &service-dependencies
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+x-service-env: &service-env
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Username: ${RABBITMQ_USER:?falta en el archivo .env}
+  RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en el archivo .env}
+  Jwt__Authority: http://identity-service:8080
+  Jwt__Issuer: motoflow-identity
+  Jwt__Audience: motoflow-api
+  Seed__DemoData: "false"
+  OpenApi__Enabled: "false"
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta en el archivo .env}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?falta en el archivo .env}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?falta en el archivo .env}
+      MOTORCYCLE_DB_PASSWORD: ${MOTORCYCLE_DB_PASSWORD:?falta en el archivo .env}
+      WORKSHOP_DB_PASSWORD: ${WORKSHOP_DB_PASSWORD:?falta en el archivo .env}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?falta en el archivo .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?falta en el archivo .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.3-management-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?falta en el archivo .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?falta en el archivo .env}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  identity-service:
+    <<: *service
+    build:
+      <<: *service-build
+      args:
+        PROJECT: services/identity/src/MotoFlow.Identity.Api/MotoFlow.Identity.Api.csproj
+        ASSEMBLY: MotoFlow.Identity.Api
+    environment:
+      <<: *service-env
+      ConnectionStrings__Default: Host=postgres;Database=identity_db;Username=identity_user;Password=${IDENTITY_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+      Jwt__PrivateKeyPath: /app/keys/jwt-private.pem
+      Jwt__ExpirationHours: ${JWT_EXPIRATION_HOURS:-8}
+    volumes:
+      - identity-keys:/app/keys
+
+  sales-service:
+    <<: *service
+    build:
+      <<: *service-build
+      args:
+        PROJECT: services/sales/src/MotoFlow.Sales.Api/MotoFlow.Sales.Api.csproj
+        ASSEMBLY: MotoFlow.Sales.Api
+    environment:
+      <<: *service-env
+      ConnectionStrings__Default: Host=postgres;Database=sales_db;Username=sales_user;Password=${SALES_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+      Services__Motorcycle: http://motorcycle-service:8080
+
+  motorcycle-service:
+    <<: *service
+    build:
+      <<: *service-build
+      args:
+        PROJECT: services/motorcycle/src/MotoFlow.Motorcycles.Api/MotoFlow.Motorcycles.Api.csproj
+        ASSEMBLY: MotoFlow.Motorcycles.Api
+    environment:
+      <<: *service-env
+      ConnectionStrings__Default: Host=postgres;Database=motorcycle_db;Username=motorcycle_user;Password=${MOTORCYCLE_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+
+  workshop-service:
+    <<: *service
+    build:
+      <<: *service-build
+      args:
+        PROJECT: services/workshop/src/MotoFlow.Workshop.Api/MotoFlow.Workshop.Api.csproj
+        ASSEMBLY: MotoFlow.Workshop.Api
+    environment:
+      <<: *service-env
+      ConnectionStrings__Default: Host=postgres;Database=workshop_db;Username=workshop_user;Password=${WORKSHOP_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+
+  inventory-service:
+    <<: *service
+    build:
+      <<: *service-build
+      args:
+        PROJECT: services/inventory/src/MotoFlow.Inventory.Api/MotoFlow.Inventory.Api.csproj
+        ASSEMBLY: MotoFlow.Inventory.Api
+    environment:
+      <<: *service-env
+      ConnectionStrings__Default: Host=postgres;Database=inventory_db;Username=inventory_user;Password=${INVENTORY_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+
+  notification-service:
+    <<: *service
+    build:
+      <<: *service-build
+      args:
+        PROJECT: services/notification/src/MotoFlow.Notifications.Api/MotoFlow.Notifications.Api.csproj
+        ASSEMBLY: MotoFlow.Notifications.Api
+    environment:
+      <<: *service-env
+      ConnectionStrings__Default: Host=postgres;Database=notification_db;Username=notification_user;Password=${NOTIFICATION_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+
+  gateway:
+    build:
+      <<: *service-build
+      args:
+        PROJECT: gateway/MotoFlow.Gateway/MotoFlow.Gateway.csproj
+        ASSEMBLY: MotoFlow.Gateway
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      Jwt__Authority: http://identity-service:8080
+      Jwt__Issuer: motoflow-identity
+      Jwt__Audience: motoflow-api
+      ReverseProxy__Clusters__identity__Destinations__d1__Address: http://identity-service:8080
+      ReverseProxy__Clusters__sales__Destinations__d1__Address: http://sales-service:8080
+      ReverseProxy__Clusters__motorcycle__Destinations__d1__Address: http://motorcycle-service:8080
+      ReverseProxy__Clusters__workshop__Destinations__d1__Address: http://workshop-service:8080
+      ReverseProxy__Clusters__inventory__Destinations__d1__Address: http://inventory-service:8080
+      ReverseProxy__Clusters__notification__Destinations__d1__Address: http://notification-service:8080
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      sales-service:
+        condition: service_healthy
+      motorcycle-service:
+        condition: service_healthy
+      workshop-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    networks: [edge, backend]
+
+  web:
+    build:
+      context: ./motos-crm-frontend-main
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      API_URL: http://gateway:8080
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks: [edge]
+
+networks:
+  edge:
+  backend:
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  identity-keys:
