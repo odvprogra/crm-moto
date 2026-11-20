@@ -3,6 +3,5 @@ node_modules
 .git
 .env
 .env.local
-motos-crm-frontend-main
 tsconfig.tsbuildinfo
 Dockerfile

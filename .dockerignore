@@ -4,8 +4,7 @@
 **/node_modules/
 **/.next/
 **/TestResults/
-motos-crm-frontend-main/
-motos-crm-frontend-main.zip
+web/
 tests/
 backups/
 *.docx

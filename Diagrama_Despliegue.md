@@ -76,7 +76,7 @@ Puntos clave:
 
 | Contenedor             | Imagen                                          | Puerto interno | Puerto en el equipo        | Redes          | Depende de                         | Volumen         |
 | ---------------------- | ----------------------------------------------- | -------------- | -------------------------- | -------------- | ---------------------------------- | --------------- |
-| `web`                  | Build de `motos-crm-frontend-main/` sobre `node:24-alpine` | 3000 | 3000           | edge           | `gateway`                          | —               |
+| `web`                  | Build de `web/` sobre `node:24-alpine` | 3000 | 3000           | edge           | `gateway`                          | —               |
 | `gateway`              | Imagen común con `gateway/`                     | 8080           | 8080 (solo desarrollo)     | edge, backend  | Los 6 servicios                    | —               |
 | `identity-service`     | Imagen común con `services/identity/`           | 8080           | 5101 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | `identity-keys` |
 | `sales-service`        | Imagen común con `services/sales/`              | 8080           | 5102 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
@@ -246,7 +246,7 @@ motoflow/
 │       └── init.sql              crea las 6 bases y sus usuarios
 ├── gateway/
 ├── services/
-└── motos-crm-frontend-main/
+└── web/
     └── Dockerfile                Next.js en modo standalone, usuario sin privilegios
 ```
 

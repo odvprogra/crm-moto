@@ -1,7 +1,0 @@
-{
-  "editor.formatOnSave": true,
-  "editor.defaultFormatter": "esbenp.prettier-vscode",
-  "tailwindCSS.experimental.configFile": "src/app/globals.css",
-  "typescript.tsdk": "node_modules/typescript/lib",
-  "files.eol": "\n"
-}

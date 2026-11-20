@@ -5,7 +5,7 @@ del docente; la definición vigente está en `Proyecto.md`, `Event_Storming.md`,
 `Diagrama_Arquitectura.md` y `Diagrama_Despliegue.md`. El `.docx` quedó como antecedente.
 
 El backend (.NET 10, seis microservicios, YARP, RabbitMQ, PostgreSQL) está en la raíz. El frontend
-(Next.js 16) vive en `motos-crm-frontend-main/` y tiene su propio `CLAUDE.md`, sus reglas y sus skills;
+(Next.js 16) vive en `web/` y tiene su propio `CLAUDE.md`, sus reglas y sus skills;
 para cualquier cambio de pantalla se siguen esas reglas.
 
 ## Comandos
@@ -17,7 +17,7 @@ para cualquier cambio de pantalla se siguen esas reglas.
 | Levantar todo (desarrollo) | `docker compose up --build -d` (necesita `.env`, copia de `.env.example`) |
 | Validar producción        | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet` con un `.env` de `.env.production.example` |
 | Prueba de punta a punta   | `python tests/e2e/flujo_demo.py` (API) y `cd tests/e2e && npm run ui` (navegador) |
-| Verificar el frontend     | `cd motos-crm-frontend-main && npm run format && npm run lint && npm run typecheck && npm test && npm run build` |
+| Verificar el frontend     | `cd web && npm run format && npm run lint && npm run typecheck && npm test && npm run build` |
 | Nueva migración           | `dotnet tool restore` y `dotnet ef migrations add <Nombre> -p services/<s>/src/MotoFlow.<S>.Infrastructure -o Migrations` |
 
 ## Reglas que no se negocian

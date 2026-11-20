@@ -179,7 +179,7 @@ services:
 
   web:
     build:
-      context: ./motos-crm-frontend-main
+      context: ./web
     restart: unless-stopped
     logging: *logging
     environment:

@@ -22,7 +22,7 @@ infra/
   caddy/Caddyfile             Proxy HTTPS de producción
   docker/service.Dockerfile   Imagen común de los servicios (.NET 10, dos etapas, healthcheck)
   postgres/init.sql           Crea las 6 bases y sus usuarios con las contraseñas del .env
-motos-crm-frontend-main/      MotoFlow Web (Next.js 16): ver su AGENTS.md y su docs/
+web/                          MotoFlow Web (Next.js 16): ver su AGENTS.md y su docs/
 gateway/MotoFlow.Gateway      API Gateway (YARP): JWT, roles por ruta, enrutamiento
 shared/
   MotoFlow.Contracts          Mensajes de integración (solo datos, sin lógica)
@@ -37,7 +37,7 @@ services/<servicio>/
 
 | Servicio     | Carpeta                 | Puerto local | Base de datos     |
 | ------------ | ----------------------- | ------------ | ----------------- |
-| Web          | `motos-crm-frontend-main` | 3000       | —                 |
+| Web          | `web/`                  | 3000         | —                 |
 | Gateway      | `gateway/`              | 8080         | —                 |
 | Identity     | `services/identity`     | 5101         | `identity_db`     |
 | Sales        | `services/sales`        | 5102         | `sales_db`        |
@@ -274,7 +274,7 @@ Con el sistema levantado hay dos pruebas de punta a punta:
 Las dos corren contra el entorno de desarrollo, que es el que tiene los usuarios de ejemplo. Cada
 corrida registra su propia unidad, así que se pueden repetir sin reiniciar los datos.
 
-El frontend tiene sus propias pruebas: `cd motos-crm-frontend-main && npm test`.
+El frontend tiene sus propias pruebas: `cd web && npm test`.
 
 Cubren las reglas de negocio de cada dominio: transiciones de la unidad y de la orden, totales y
 descuentos de la cotización, vencimiento de reservas, reservas de repuestos todo-o-nada, límite de
