@@ -1,0 +1,54 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/MotoFlow.BuildingBlocks.Application/MotoFlow.BuildingBlocks.Application.csproj" />
+    <Project Path="shared/MotoFlow.BuildingBlocks.Domain/MotoFlow.BuildingBlocks.Domain.csproj" />
+    <Project Path="shared/MotoFlow.BuildingBlocks.Infrastructure/MotoFlow.BuildingBlocks.Infrastructure.csproj" />
+    <Project Path="shared/MotoFlow.BuildingBlocks.Web/MotoFlow.BuildingBlocks.Web.csproj" />
+    <Project Path="shared/MotoFlow.Contracts/MotoFlow.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/gateway/">
+    <Project Path="gateway/MotoFlow.Gateway/MotoFlow.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/services/identity/">
+    <Project Path="services/identity/src/MotoFlow.Identity.Api/MotoFlow.Identity.Api.csproj" />
+    <Project Path="services/identity/src/MotoFlow.Identity.Application/MotoFlow.Identity.Application.csproj" />
+    <Project Path="services/identity/src/MotoFlow.Identity.Domain/MotoFlow.Identity.Domain.csproj" />
+    <Project Path="services/identity/src/MotoFlow.Identity.Infrastructure/MotoFlow.Identity.Infrastructure.csproj" />
+    <Project Path="services/identity/tests/MotoFlow.Identity.Tests/MotoFlow.Identity.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/sales/">
+    <Project Path="services/sales/src/MotoFlow.Sales.Api/MotoFlow.Sales.Api.csproj" />
+    <Project Path="services/sales/src/MotoFlow.Sales.Application/MotoFlow.Sales.Application.csproj" />
+    <Project Path="services/sales/src/MotoFlow.Sales.Domain/MotoFlow.Sales.Domain.csproj" />
+    <Project Path="services/sales/src/MotoFlow.Sales.Infrastructure/MotoFlow.Sales.Infrastructure.csproj" />
+    <Project Path="services/sales/tests/MotoFlow.Sales.Tests/MotoFlow.Sales.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/motorcycle/">
+    <Project Path="services/motorcycle/src/MotoFlow.Motorcycles.Api/MotoFlow.Motorcycles.Api.csproj" />
+    <Project Path="services/motorcycle/src/MotoFlow.Motorcycles.Application/MotoFlow.Motorcycles.Application.csproj" />
+    <Project Path="services/motorcycle/src/MotoFlow.Motorcycles.Domain/MotoFlow.Motorcycles.Domain.csproj" />
+    <Project Path="services/motorcycle/src/MotoFlow.Motorcycles.Infrastructure/MotoFlow.Motorcycles.Infrastructure.csproj" />
+    <Project Path="services/motorcycle/tests/MotoFlow.Motorcycles.Tests/MotoFlow.Motorcycles.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/workshop/">
+    <Project Path="services/workshop/src/MotoFlow.Workshop.Api/MotoFlow.Workshop.Api.csproj" />
+    <Project Path="services/workshop/src/MotoFlow.Workshop.Application/MotoFlow.Workshop.Application.csproj" />
+    <Project Path="services/workshop/src/MotoFlow.Workshop.Domain/MotoFlow.Workshop.Domain.csproj" />
+    <Project Path="services/workshop/src/MotoFlow.Workshop.Infrastructure/MotoFlow.Workshop.Infrastructure.csproj" />
+    <Project Path="services/workshop/tests/MotoFlow.Workshop.Tests/MotoFlow.Workshop.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/inventory/">
+    <Project Path="services/inventory/src/MotoFlow.Inventory.Api/MotoFlow.Inventory.Api.csproj" />
+    <Project Path="services/inventory/src/MotoFlow.Inventory.Application/MotoFlow.Inventory.Application.csproj" />
+    <Project Path="services/inventory/src/MotoFlow.Inventory.Domain/MotoFlow.Inventory.Domain.csproj" />
+    <Project Path="services/inventory/src/MotoFlow.Inventory.Infrastructure/MotoFlow.Inventory.Infrastructure.csproj" />
+    <Project Path="services/inventory/tests/MotoFlow.Inventory.Tests/MotoFlow.Inventory.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/notification/">
+    <Project Path="services/notification/src/MotoFlow.Notifications.Api/MotoFlow.Notifications.Api.csproj" />
+    <Project Path="services/notification/src/MotoFlow.Notifications.Application/MotoFlow.Notifications.Application.csproj" />
+    <Project Path="services/notification/src/MotoFlow.Notifications.Domain/MotoFlow.Notifications.Domain.csproj" />
+    <Project Path="services/notification/src/MotoFlow.Notifications.Infrastructure/MotoFlow.Notifications.Infrastructure.csproj" />
+    <Project Path="services/notification/tests/MotoFlow.Notifications.Tests/MotoFlow.Notifications.Tests.csproj" />
+  </Folder>
+</Solution>

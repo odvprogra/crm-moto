@@ -1,0 +1,66 @@
+# Producción. Se suma a la base en lugar del archivo de desarrollo:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+# (o COMPOSE_FILE en .env, como deja .env.production.example).
+# Solo Caddy publica puertos (80 y 443, con certificado automático). Sin datos de ejemplo:
+# Identity crea el primer administrador con ADMIN_EMAIL y ADMIN_PASSWORD.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?falta en el archivo .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [public]
+
+  web:
+    environment:
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+    networks: [public]
+
+  identity-service:
+    environment:
+      Seed__AdminEmail: ${ADMIN_EMAIL:?falta en el archivo .env}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?falta en el archivo .env}
+      Seed__AdminName: ${ADMIN_NAME:-Administrador}
+
+  notification-service:
+    environment:
+      Smtp__Host: ${SMTP_HOST:?falta en el archivo .env}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__EnableSsl: ${SMTP_ENABLE_SSL:-true}
+      Smtp__From: ${SMTP_FROM:?falta en el archivo .env}
+
+  rabbitmq:
+    ports: ["127.0.0.1:15672:15672"]
+
+  mailpit:
+    profiles: [simulated-mail]
+    image: axllent/mailpit:v1.33
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [backend]
+
+networks:
+  public:
+
+volumes:
+  caddy-data:
+  caddy-config:
