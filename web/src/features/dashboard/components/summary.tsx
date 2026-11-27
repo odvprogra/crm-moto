@@ -38,7 +38,7 @@ export function SummaryCards({ sales, workshop }: SummaryCardsProps) {
         <KpiCard
           label="Reservas activas"
           value={formatNumber(sales.activeReservations)}
-          hint={`${sales.openQuotations} cotizaciones abiertas`}
+          hint={`${sales.openQuotations} cotizaciones y ${sales.openOpportunities} oportunidades abiertas`}
         />
       )}
     </div>

@@ -36,6 +36,10 @@ Cada término del negocio tiene una sola traducción en el código. No se usan s
 | Unidad (moto)            | `motorcycle`, `unit`          | Una moto concreta con su VIN                            |
 | VIN / Número de serie    | `vin` / `serialNumber`        | El identificador de la moto (`identifier`)              |
 | Moto externa             | `origin: external`            | No la vendió la concesionaria                           |
+| Oportunidad              | `opportunity`                 | Proceso previo a la venta: canal, interés, etapas       |
+| Actividad                | `activity`                    | Llamada, WhatsApp, correo, visita, prueba o nota        |
+| Vendedor                 | `seller`                      | Asesor responsable; sigue hasta la entrega              |
+| Ficha técnica            | `datasheet`, `specs`          | Especificaciones de la versión; se descarga en PDF      |
 | Cotización               | `quotation`                   | Una unidad + accesorios + descuento; vence a los 7 días |
 | Reserva                  | `reservation`                 | Bloquea la unidad 48 h                                  |
 | Venta                    | `sale`                        | Pago simulado; termina con la entrega                   |
@@ -53,6 +57,7 @@ Cada término del negocio tiene una sola traducción en el código. No se usan s
 | Recurso         | Estados (código → interfaz)                                                                                                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unidad          | `available` Disponible · `reserved` Reservada · `sold` Vendida · `delivered` Entregada · `external` Externa                                                                                                   |
+| Oportunidad     | `new` Nueva · `contacted` Contactada · `qualified` Calificada · `test_drive` Prueba de manejo · `quoted` Cotizada · `negotiation` Negociación · `won` Ganada · `lost` Perdida                                 |
 | Cotización      | `created` Creada · `sent` Enviada · `accepted` Aceptada · `rejected` Rechazada · `expired` Vencida                                                                                                            |
 | Reserva         | `pending` Pendiente · `active` Activa · `rejected` Rechazada · `converted` Vendida · `expired` Vencida · `cancelled` Cancelada                                                                                |
 | Venta           | `confirmed` Confirmada · `ready_for_delivery` Lista para entrega · `delivered` Entregada · `cancelled` Cancelada                                                                                              |

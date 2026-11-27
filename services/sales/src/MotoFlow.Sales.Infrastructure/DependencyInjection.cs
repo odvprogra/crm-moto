@@ -19,6 +19,9 @@ public static class DependencyInjection
             bus.AddConsumer<MotorcycleSoldConsumer>();
             bus.AddConsumer<MotorcycleReleasedConsumer>();
             bus.AddConsumer<OwnerAssignedConsumer>();
+            bus.AddConsumer<UserRegisteredConsumer>();
+            bus.AddConsumer<UserRoleChangedConsumer>();
+            bus.AddConsumer<UserDeactivatedConsumer>();
         });
 
         services.AddSingleton(new SalesSettings(
@@ -29,6 +32,9 @@ public static class DependencyInjection
         services.AddScoped<IQuotationRepository, QuotationRepository>();
         services.AddScoped<IReservationRepository, ReservationRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
+        services.AddScoped<IOpportunityRepository, OpportunityRepository>();
+        services.AddScoped<ISellerRepository, SellerRepository>();
+        services.AddScoped<SellerResolver>();
 
         services.AddSingleton<IPaymentMethodStrategy, CashPayment>();
         services.AddSingleton<IPaymentMethodStrategy, TransferPayment>();

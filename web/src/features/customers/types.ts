@@ -63,8 +63,18 @@ export type SaleSummary = {
   confirmedAt: string;
 };
 
+export type OpportunitySummary = {
+  id: string;
+  number: string;
+  interest: string;
+  stage: string;
+  seller: { id: string; name: string };
+  createdAt: string;
+};
+
 export type CustomerHistory = {
   customer: Customer;
+  opportunities: OpportunitySummary[];
   quotations: QuotationSummary[];
   reservations: ReservationSummary[];
   sales: SaleSummary[];

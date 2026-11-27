@@ -11,9 +11,16 @@ import {
   confirmSale,
   createQuotation,
   deliverSale,
+  logActivity,
+  loseOpportunity,
+  moveOpportunity,
+  openOpportunity,
+  reassignOpportunity,
+  updateOpportunity,
+  type OpportunityProfileInput,
   type QuotationInput,
 } from './api';
-import { QUOTATION_ITEM_ROWS, type QuotationFormState } from './types';
+import { QUOTATION_ITEM_ROWS, type OpportunityFormState, type QuotationFormState } from './types';
 
 function readQuotation(formData: FormData): QuotationInput {
   const items: QuotationInput['items'] = [];
@@ -35,7 +42,26 @@ function readQuotation(formData: FormData): QuotationInput {
     unitId: text(formData, 'unitId'),
     items,
     discount: { type, value: type === 'none' ? 0 : numberValue(formData, 'discountValue') || 0 },
+    opportunityId: optionalText(formData, 'opportunityId'),
+    sellerId: optionalText(formData, 'sellerId'),
   };
+}
+
+function readProfile(formData: FormData): OpportunityProfileInput {
+  const budget = numberValue(formData, 'budget');
+  return {
+    source: text(formData, 'source'),
+    interest: text(formData, 'interest'),
+    budget: Number.isNaN(budget) ? null : budget,
+    paymentPreference: text(formData, 'paymentPreference') || 'undecided',
+  };
+}
+
+function formFailure(error: unknown) {
+  if (!isApiError(error)) {
+    throw error;
+  }
+  return { message: error.problem.detail, fieldErrors: fieldErrorsOf(error.problem) };
 }
 
 export async function createQuotationAction(
@@ -46,10 +72,7 @@ export async function createQuotationAction(
   try {
     id = (await createQuotation(readQuotation(formData))).id;
   } catch (error) {
-    if (!isApiError(error)) {
-      throw error;
-    }
-    return { message: error.problem.detail, fieldErrors: fieldErrorsOf(error.problem) };
+    return formFailure(error);
   }
 
   redirect(`/ventas/cotizaciones/${id}`);
@@ -107,4 +130,70 @@ export async function cancelSaleAction(
   formData: FormData,
 ): Promise<ActionState> {
   return runAction(() => cancelSale(saleId, text(formData, 'reason')));
+}
+
+export async function openOpportunityAction(
+  _state: OpportunityFormState,
+  formData: FormData,
+): Promise<OpportunityFormState> {
+  let id: string;
+  try {
+    const opportunity = await openOpportunity({
+      ...readProfile(formData),
+      customerId: text(formData, 'customerId'),
+      sellerId: optionalText(formData, 'sellerId'),
+    });
+    id = opportunity.id;
+  } catch (error) {
+    return formFailure(error);
+  }
+
+  redirect(`/ventas/oportunidades/${id}`);
+}
+
+export async function updateOpportunityAction(
+  opportunityId: string,
+  _state: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  return runAction(() => updateOpportunity(opportunityId, readProfile(formData)));
+}
+
+export async function moveOpportunityAction(
+  opportunityId: string,
+  _state: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  return runAction(() => moveOpportunity(opportunityId, text(formData, 'stage')));
+}
+
+export async function logActivityAction(
+  opportunityId: string,
+  _state: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const occurredAt = optionalText(formData, 'occurredAt');
+  return runAction(() =>
+    logActivity(opportunityId, {
+      type: text(formData, 'type'),
+      notes: text(formData, 'notes'),
+      occurredAt: occurredAt ? new Date(`${occurredAt}-04:00`).toISOString() : null,
+    }),
+  );
+}
+
+export async function reassignOpportunityAction(
+  opportunityId: string,
+  _state: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  return runAction(() => reassignOpportunity(opportunityId, text(formData, 'sellerId')));
+}
+
+export async function loseOpportunityAction(
+  opportunityId: string,
+  _state: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  return runAction(() => loseOpportunity(opportunityId, text(formData, 'reason')));
 }

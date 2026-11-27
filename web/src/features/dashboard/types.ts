@@ -4,6 +4,7 @@ export type SalesSummary = {
   deliveredThisMonth: number;
   activeReservations: number;
   openQuotations: number;
+  openOpportunities: number;
 };
 
 export type RecentOrder = {

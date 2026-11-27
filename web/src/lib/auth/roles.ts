@@ -28,6 +28,7 @@ export function hasAnyRole(userRoles: readonly Role[], allowed: readonly Role[])
 
 export const PERMISSIONS = {
   sales: [ROLES.admin, ROLES.sales],
+  salesAdmin: [ROLES.admin],
   customers: [ROLES.admin, ROLES.sales, ROLES.receptionist],
   prospects: [ROLES.admin, ROLES.sales],
   catalog: ALL_ROLES,

@@ -38,9 +38,17 @@ export default async function CustomerPage({ params }: PageProps<'/clientes/[id]
         actions={
           <>
             {canSell && (
-              <ButtonLink href={`/ventas/cotizaciones/nueva?cliente=${customer.id}`}>
-                Cotizar moto
-              </ButtonLink>
+              <>
+                <ButtonLink href={`/ventas/oportunidades/nueva?cliente=${customer.id}`}>
+                  Nueva oportunidad
+                </ButtonLink>
+                <ButtonLink
+                  href={`/ventas/cotizaciones/nueva?cliente=${customer.id}`}
+                  variant="secondary"
+                >
+                  Cotizar moto
+                </ButtonLink>
+              </>
             )}
             <ButtonLink href={`/clientes/${customer.id}/editar`} variant="secondary">
               Editar

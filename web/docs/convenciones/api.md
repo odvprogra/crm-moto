@@ -21,12 +21,15 @@ confirmación antes de usarlo.
 
 ## Rutas
 
-- REST por recurso, en inglés y en plural, bajo `/api/v1`: `/customers`, `/quotations`,
-  `/reservations`, `/sales`, `/brands`, `/models`, `/motorcycles`, `/service-orders`,
+- REST por recurso, en inglés y en plural, bajo `/api/v1`: `/customers`, `/opportunities`,
+  `/sellers`, `/quotations`, `/reservations`, `/sales`, `/brands`, `/models`, `/motorcycles`, `/service-orders`,
   `/technicians`, `/maintenance-records`, `/parts`, `/notifications`, `/users`.
 - Las acciones que no son CRUD son subrecursos con verbo: `POST /quotations/{id}/accept`,
   `POST /service-orders/{id}/send-to-quality-control`.
 - Los endpoints de acción devuelven el recurso actualizado.
+- Los archivos (la ficha técnica en PDF: `/motorcycles/{id}/datasheet.pdf` y
+  `/models/{id}/versions/{versionId}/datasheet.pdf`) se piden con `apiFetchFile` desde un route
+  handler (`/catalogo/motos/[id]/ficha`), que los reenvía al navegador sin exponer el token.
 
 ## Respuestas
 

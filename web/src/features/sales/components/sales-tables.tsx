@@ -12,9 +12,11 @@ export function SalesNav() {
     <SectionNav
       label="Secciones de ventas"
       items={[
-        { href: '/ventas', label: 'Ventas' },
+        { href: '/ventas/oportunidades', label: 'Oportunidades' },
         { href: '/ventas/cotizaciones', label: 'Cotizaciones' },
         { href: '/ventas/reservas', label: 'Reservas' },
+        { href: '/ventas', label: 'Ventas' },
+        { href: '/ventas/vendedores', label: 'Vendedores' },
       ]}
     />
   );
@@ -85,7 +87,7 @@ export function QuotationTable({
 
   return (
     <Table
-      headers={['Número', 'Cliente', 'Motocicleta', 'Total', 'Válida hasta']}
+      headers={['Número', 'Cliente', 'Motocicleta', 'Vendedor', 'Total', 'Válida hasta']}
       rows={quotations.map((quotation) => ({
         id: quotation.id,
         href: `/ventas/cotizaciones/${quotation.id}`,
@@ -93,6 +95,7 @@ export function QuotationTable({
           quotation.number,
           quotation.customerName,
           quotation.motorcycleDescription,
+          quotation.seller.name,
           formatMoney(quotation.total),
           formatDate(quotation.validUntil),
         ],
@@ -114,13 +117,14 @@ export function ReservationTable({ reservations }: { reservations: Reservation[]
 
   return (
     <Table
-      headers={['Motocicleta', 'Cliente', 'Solicitada', 'Vence']}
+      headers={['Motocicleta', 'Cliente', 'Vendedor', 'Solicitada', 'Vence']}
       rows={reservations.map((reservation) => ({
         id: reservation.id,
         href: `/ventas/reservas/${reservation.id}`,
         cells: [
           reservation.unit.description,
           reservation.customerName,
+          reservation.seller.name,
           formatDate(reservation.requestedAt),
           reservation.expiresAt ? formatDate(reservation.expiresAt) : '—',
         ],
@@ -146,7 +150,7 @@ export function SaleTable({ sales, filtered }: { sales: Sale[]; filtered?: boole
 
   return (
     <Table
-      headers={['Número', 'Cliente', 'Motocicleta', 'Total', 'Confirmada']}
+      headers={['Número', 'Cliente', 'Motocicleta', 'Vendedor', 'Total', 'Confirmada']}
       rows={sales.map((sale) => ({
         id: sale.id,
         href: `/ventas/${sale.id}`,
@@ -154,6 +158,7 @@ export function SaleTable({ sales, filtered }: { sales: Sale[]; filtered?: boole
           sale.number,
           sale.customerName,
           sale.unit.description,
+          sale.seller.name,
           formatMoney(sale.total),
           formatDate(sale.confirmedAt),
         ],

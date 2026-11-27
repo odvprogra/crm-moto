@@ -47,3 +47,17 @@ public interface IPaymentSimulator
 }
 
 public sealed record SalesSettings(int QuotationValidityDays, int ReservationExpirationHours);
+
+public interface IOpportunityRepository
+{
+    Task<Opportunity?> GetAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Opportunity>> ListDueFollowUpsAsync(DateTime now, CancellationToken cancellationToken);
+    Task<string> NextNumberAsync(CancellationToken cancellationToken);
+    void Add(Opportunity opportunity);
+}
+
+public interface ISellerRepository
+{
+    Task<Seller?> GetAsync(Guid id, CancellationToken cancellationToken);
+    void Add(Seller seller);
+}

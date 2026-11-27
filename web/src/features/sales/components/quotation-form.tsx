@@ -11,6 +11,7 @@ import {
   QUOTATION_ITEM_ROWS,
   type CustomerOption,
   type QuotationFormState,
+  type SellerOption,
   type UnitOption,
 } from '../types';
 
@@ -19,6 +20,8 @@ type QuotationFormProps = {
   customers: CustomerOption[];
   units: UnitOption[];
   defaultCustomerId?: string;
+  opportunity?: { id: string; number: string; customerId: string; sellerName: string };
+  sellers?: SellerOption[];
 };
 
 const DISCOUNT_OPTIONS = [
@@ -27,7 +30,14 @@ const DISCOUNT_OPTIONS = [
   { value: 'amount', label: 'Monto fijo (Bs)' },
 ];
 
-export function QuotationForm({ action, customers, units, defaultCustomerId }: QuotationFormProps) {
+export function QuotationForm({
+  action,
+  customers,
+  units,
+  defaultCustomerId,
+  opportunity,
+  sellers,
+}: QuotationFormProps) {
   const { state, pending, formProps } = useFormAction(action, {});
   const [discountType, setDiscountType] = useState('none');
   const errors = state.fieldErrors ?? {};
@@ -38,13 +48,31 @@ export function QuotationForm({ action, customers, units, defaultCustomerId }: Q
       className="flex max-w-3xl flex-col gap-5 rounded-sm border border-line bg-surface p-5"
     >
       {state.message && <Alert>{state.message}</Alert>}
+      {opportunity && (
+        <>
+          <input type="hidden" name="opportunityId" value={opportunity.id} />
+          <p className="text-muted">
+            Cotización de la oportunidad {opportunity.number}. Vendedor: {opportunity.sellerName}.
+          </p>
+        </>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
+        {!opportunity && sellers && (
+          <SelectField
+            label="Vendedor responsable"
+            name="sellerId"
+            placeholder="Yo mismo"
+            options={sellers.map((seller) => ({ value: seller.id, label: seller.fullName }))}
+            className="sm:col-span-2"
+            error={errors.sellerId}
+          />
+        )}
         <SelectField
           label="Cliente o prospecto"
           name="customerId"
           required
           placeholder="Elige a quién cotizar"
-          defaultValue={defaultCustomerId ?? ''}
+          defaultValue={opportunity?.customerId ?? defaultCustomerId ?? ''}
           options={customers.map((customer) => ({
             value: customer.id,
             label: `${customer.fullName}${customer.documentId ? ` · ${customer.documentId}` : ' · prospecto'}`,

@@ -108,9 +108,10 @@ public sealed class QuotationItem : Entity
     public decimal Total => Quantity * UnitPrice;
 }
 
-public sealed record QuotationCreatedDomainEvent(Guid QuotationId, string Number) : DomainEvent;
+public sealed record QuotationCreatedDomainEvent(Guid QuotationId, string Number, Guid? OpportunityId) : DomainEvent;
 
-public sealed record QuotationSentDomainEvent(Guid QuotationId, string Number, Guid CustomerId, string MotorcycleDescription, decimal Total, DateTime ValidUntil) : DomainEvent;
+public sealed record QuotationSentDomainEvent(
+    Guid QuotationId, string Number, Guid CustomerId, string MotorcycleDescription, decimal Total, DateTime ValidUntil, SellerRef Seller) : DomainEvent;
 
 public sealed record QuotationAcceptedDomainEvent(Guid QuotationId) : DomainEvent;
 
@@ -129,6 +130,8 @@ public sealed class Quotation : AggregateRoot
     public string Number { get; private set; } = string.Empty;
     public Guid CustomerId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
+    public SellerRef Seller { get; private set; } = null!;
+    public Guid? OpportunityId { get; private set; }
     public UnitSnapshot Unit { get; private set; } = null!;
     public IReadOnlyCollection<QuotationItem> Items => _items;
     public DiscountType DiscountType { get; private set; }
@@ -147,6 +150,8 @@ public sealed class Quotation : AggregateRoot
     public static Quotation Create(
         string number,
         Customer customer,
+        SellerRef seller,
+        Opportunity? opportunity,
         UnitSnapshot unit,
         bool unitIsAvailable,
         IReadOnlyCollection<QuotationItemDraft> items,
@@ -159,11 +164,19 @@ public sealed class Quotation : AggregateRoot
             throw new DomainException("quotation.unit_not_available", "La unidad elegida no está disponible.");
         }
 
+        if (opportunity is not null && (!opportunity.IsOpen || opportunity.CustomerId != customer.Id))
+        {
+            throw new DomainException(
+                "quotation.opportunity_invalid", "La oportunidad debe estar abierta y pertenecer al mismo cliente de la cotización.");
+        }
+
         var quotation = new Quotation
         {
             Number = number,
             CustomerId = customer.Id,
             CustomerName = customer.FullName,
+            Seller = opportunity?.Seller ?? seller,
+            OpportunityId = opportunity?.Id,
             Unit = unit,
             DiscountType = discount.Type,
             DiscountValue = discount.Value,
@@ -175,7 +188,7 @@ public sealed class Quotation : AggregateRoot
         quotation.Subtotal = unit.Price + quotation._items.Sum(item => item.Total);
         quotation.DiscountAmount = discount.AmountFor(quotation.Subtotal);
         quotation.Total = quotation.Subtotal - quotation.DiscountAmount;
-        quotation.Raise(new QuotationCreatedDomainEvent(quotation.Id, number));
+        quotation.Raise(new QuotationCreatedDomainEvent(quotation.Id, number, quotation.OpportunityId));
         return quotation;
     }
 
@@ -189,7 +202,7 @@ public sealed class Quotation : AggregateRoot
 
         Status = QuotationStatus.Sent;
         SentAt = now;
-        Raise(new QuotationSentDomainEvent(Id, Number, CustomerId, Unit.Description, Total, ValidUntil));
+        Raise(new QuotationSentDomainEvent(Id, Number, CustomerId, Unit.Description, Total, ValidUntil, Seller));
     }
 
     public void Accept(DateTime now)
@@ -223,6 +236,27 @@ public sealed class Quotation : AggregateRoot
     }
 
     public void AttachReservation(Guid reservationId) => ReservationId = reservationId;
+
+    public void ReopenAfterReservationRejected(Guid reservationId, DateTime now)
+    {
+        if (Status != QuotationStatus.Accepted || ReservationId != reservationId)
+        {
+            return;
+        }
+
+        ReservationId = null;
+        AcceptedAt = null;
+        ClosedAt = null;
+        if (now > ValidUntil)
+        {
+            Status = QuotationStatus.Expired;
+            ClosedAt = now;
+            Raise(new QuotationExpiredDomainEvent(Id));
+            return;
+        }
+
+        Status = SentAt is not null ? QuotationStatus.Sent : QuotationStatus.Created;
+    }
 
     private bool IsOpen => Status is QuotationStatus.Created or QuotationStatus.Sent;
 

@@ -10,7 +10,9 @@ public sealed record CreateQuotationCommand(
     Guid UnitId,
     IReadOnlyList<QuotationItemDraft> Items,
     DiscountType DiscountType,
-    decimal DiscountValue) : IRequest<Guid>;
+    decimal DiscountValue,
+    Guid? OpportunityId = null,
+    Guid? SellerId = null) : IRequest<Guid>;
 
 public sealed class CreateQuotationValidator : AbstractValidator<CreateQuotationCommand>
 {
@@ -30,6 +32,8 @@ public sealed class CreateQuotationValidator : AbstractValidator<CreateQuotation
 public sealed class CreateQuotationHandler(
     ICustomerRepository customers,
     IQuotationRepository quotations,
+    IOpportunityRepository opportunities,
+    SellerResolver sellers,
     IMotorcycleCatalog catalog,
     IUnitOfWork unitOfWork,
     SalesSettings settings,
@@ -40,10 +44,20 @@ public sealed class CreateQuotationHandler(
         var customer = await customers.GetAsync(command.CustomerId, cancellationToken) ?? throw SalesErrors.CustomerNotFound();
         var unit = await catalog.GetUnitAsync(command.UnitId, cancellationToken)
             ?? throw new NotFoundException("motorcycle.not_found", "La unidad no existe en el catálogo.");
+        var opportunity = command.OpportunityId is { } opportunityId
+            ? await opportunities.GetAsync(opportunityId, cancellationToken) ?? throw SalesErrors.OpportunityNotFound()
+            : null;
+        if (opportunity is not null)
+        {
+            sellers.EnsureCanManage(opportunity.Seller.Id);
+        }
+        var seller = opportunity?.Seller ?? await sellers.ResolveAsync(command.SellerId, cancellationToken);
 
         var quotation = Quotation.Create(
             await quotations.NextNumberAsync(cancellationToken),
             customer,
+            seller,
+            opportunity,
             new UnitSnapshot(unit.Id, unit.Identifier, unit.Description, unit.Color, unit.Price),
             unit.IsAvailable,
             command.Items,
@@ -65,7 +79,7 @@ public sealed record RejectQuotationCommand(Guid QuotationId) : IRequest;
 
 public sealed record ExpireDueQuotationsCommand : IRequest<int>;
 
-public sealed class QuotationHandlers(IQuotationRepository quotations, IUnitOfWork unitOfWork, TimeProvider clock) :
+public sealed class QuotationHandlers(IQuotationRepository quotations, SellerResolver sellers, IUnitOfWork unitOfWork, TimeProvider clock) :
     IRequestHandler<SendQuotationCommand>,
     IRequestHandler<AcceptQuotationCommand>,
     IRequestHandler<RejectQuotationCommand>,
@@ -74,13 +88,25 @@ public sealed class QuotationHandlers(IQuotationRepository quotations, IUnitOfWo
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public Task Handle(SendQuotationCommand command, CancellationToken cancellationToken) =>
-        ChangeAsync(command.QuotationId, quotation => quotation.Send(Now), cancellationToken);
+        ChangeAsync(command.QuotationId, quotation =>
+        {
+            sellers.EnsureCanManage(quotation.Seller.Id);
+            quotation.Send(Now);
+        }, cancellationToken);
 
     public Task Handle(AcceptQuotationCommand command, CancellationToken cancellationToken) =>
-        ChangeAsync(command.QuotationId, quotation => quotation.Accept(Now), cancellationToken);
+        ChangeAsync(command.QuotationId, quotation =>
+        {
+            sellers.EnsureCanManage(quotation.Seller.Id);
+            quotation.Accept(Now);
+        }, cancellationToken);
 
     public Task Handle(RejectQuotationCommand command, CancellationToken cancellationToken) =>
-        ChangeAsync(command.QuotationId, quotation => quotation.Reject(Now), cancellationToken);
+        ChangeAsync(command.QuotationId, quotation =>
+        {
+            sellers.EnsureCanManage(quotation.Seller.Id);
+            quotation.Reject(Now);
+        }, cancellationToken);
 
     public async Task<int> Handle(ExpireDueQuotationsCommand command, CancellationToken cancellationToken)
     {
@@ -112,7 +138,7 @@ public sealed class ReserveUnitWhenQuotationAccepted(
     }
 }
 
-public sealed record QuotationFilter(string? Status, Guid? CustomerId, string? Search);
+public sealed record QuotationFilter(string? Status, Guid? CustomerId, string? Search, Guid? SellerId = null, Guid? OpportunityId = null);
 
 public sealed record ListQuotationsQuery(PageRequest Page, QuotationFilter Filter) : IRequest<PagedList<QuotationSummaryDto>>;
 

@@ -40,6 +40,7 @@ public sealed class UpdateCustomerContactValidator : AbstractValidator<UpdateCus
     {
         RuleFor(c => c.FullName).NotEmpty().MaximumLength(120).WithMessage("El nombre completo es obligatorio (máximo 120 caracteres).");
         RuleFor(c => c.Phone).NotEmpty().WithMessage("El teléfono es obligatorio.");
+        RuleFor(c => c.Interest).MaximumLength(300).WithMessage("El interés admite hasta 300 caracteres.");
     }
 }
 
@@ -94,8 +95,10 @@ public sealed class CustomerHandlers(ICustomerRepository customers, IUnitOfWork 
     }
 }
 
-public sealed record ListCustomersQuery(PageRequest Page, string? Search, string? Type) : IRequest<PagedList<CustomerDto>>;
+public sealed record ListCustomersQuery(PageRequest Page, string? Search, string? Type, string? Sort = null) : IRequest<PagedList<CustomerDto>>;
 
 public sealed record GetCustomerQuery(Guid CustomerId) : IRequest<CustomerDto?>;
 
 public sealed record GetCustomerHistoryQuery(Guid CustomerId) : IRequest<CustomerHistoryDto?>;
+
+public sealed record FindDuplicateCustomersQuery(string? Phone, string? Email, Guid? ExcludeId = null) : IRequest<IReadOnlyList<CustomerDto>>;

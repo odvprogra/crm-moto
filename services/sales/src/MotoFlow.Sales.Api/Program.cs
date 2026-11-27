@@ -15,6 +15,8 @@ app.MapCustomerEndpoints();
 app.MapQuotationEndpoints();
 app.MapReservationEndpoints();
 app.MapSaleEndpoints();
+app.MapOpportunityEndpoints();
+app.MapSellerEndpoints();
 
 await app.Services.MigrateDatabaseAsync<SalesDbContext>();
 await app.RunAsync();

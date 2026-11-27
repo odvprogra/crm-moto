@@ -14,11 +14,14 @@ public enum ReservationStatus
 
 public sealed record ReservationRequestedDomainEvent(Guid ReservationId, Guid UnitId, Guid CustomerId) : DomainEvent;
 
-public sealed record ReservationActivatedDomainEvent(Guid ReservationId, Guid CustomerId, Guid UnitId, string MotorcycleDescription, DateTime ExpiresAt) : DomainEvent;
+public sealed record ReservationActivatedDomainEvent(
+    Guid ReservationId, Guid CustomerId, Guid UnitId, string MotorcycleDescription, DateTime ExpiresAt, SellerRef Seller) : DomainEvent;
 
-public sealed record ReservationRejectedDomainEvent(Guid ReservationId, string Reason) : DomainEvent;
+public sealed record ReservationRejectedDomainEvent(
+    Guid ReservationId, Guid CustomerId, Guid UnitId, string MotorcycleDescription, SellerRef Seller, string Reason) : DomainEvent;
 
-public sealed record ReservationExpiredDomainEvent(Guid ReservationId, Guid CustomerId, Guid UnitId, string MotorcycleDescription) : DomainEvent;
+public sealed record ReservationExpiredDomainEvent(
+    Guid ReservationId, Guid CustomerId, Guid UnitId, string MotorcycleDescription, SellerRef Seller) : DomainEvent;
 
 public sealed record ReservationCancelledDomainEvent(Guid ReservationId, Guid UnitId, string Reason) : DomainEvent;
 
@@ -31,6 +34,8 @@ public sealed class Reservation : AggregateRoot
     public Guid QuotationId { get; private set; }
     public Guid CustomerId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
+    public SellerRef Seller { get; private set; } = null!;
+    public Guid? OpportunityId { get; private set; }
     public UnitSnapshot Unit { get; private set; } = null!;
     public ReservationStatus Status { get; private set; }
     public DateTime RequestedAt { get; private set; }
@@ -52,6 +57,8 @@ public sealed class Reservation : AggregateRoot
             QuotationId = quotation.Id,
             CustomerId = quotation.CustomerId,
             CustomerName = quotation.CustomerName,
+            Seller = quotation.Seller,
+            OpportunityId = quotation.OpportunityId,
             Unit = quotation.Unit with { },
             Status = ReservationStatus.Pending,
             RequestedAt = now,
@@ -71,7 +78,7 @@ public sealed class Reservation : AggregateRoot
         Status = ReservationStatus.Active;
         ActivatedAt = now;
         ExpiresAt = now.Add(duration);
-        Raise(new ReservationActivatedDomainEvent(Id, CustomerId, Unit.UnitId, Unit.Description, ExpiresAt.Value));
+        Raise(new ReservationActivatedDomainEvent(Id, CustomerId, Unit.UnitId, Unit.Description, ExpiresAt.Value, Seller));
     }
 
     public void Reject(string reason, DateTime now)
@@ -85,7 +92,7 @@ public sealed class Reservation : AggregateRoot
         Status = ReservationStatus.Rejected;
         Reason = reason;
         ClosedAt = now;
-        Raise(new ReservationRejectedDomainEvent(Id, reason));
+        Raise(new ReservationRejectedDomainEvent(Id, CustomerId, Unit.UnitId, Unit.Description, Seller, reason));
     }
 
     public bool ExpireIfDue(DateTime now)
@@ -98,7 +105,7 @@ public sealed class Reservation : AggregateRoot
         Status = ReservationStatus.Expired;
         ClosedAt = now;
         Reason = "Venció el plazo de la reserva sin confirmar la venta.";
-        Raise(new ReservationExpiredDomainEvent(Id, CustomerId, Unit.UnitId, Unit.Description));
+        Raise(new ReservationExpiredDomainEvent(Id, CustomerId, Unit.UnitId, Unit.Description, Seller));
         return true;
     }
 

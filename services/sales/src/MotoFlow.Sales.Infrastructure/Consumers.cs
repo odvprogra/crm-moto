@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.Extensions.Logging;
 using MotoFlow.BuildingBlocks.Application;
 using MotoFlow.BuildingBlocks.Infrastructure;
+using MotoFlow.Contracts.Identity;
 using MotoFlow.Contracts.Motorcycles;
 using MotoFlow.Sales.Application;
 
@@ -43,4 +44,25 @@ public sealed class OwnerAssignedConsumer(ISender sender, ICorrelationContext co
         message.SaleId is { } saleId
             ? sender.Send(new RecordOwnerAssignedCommand(saleId), cancellationToken)
             : Task.CompletedTask;
+}
+
+public sealed class UserRegisteredConsumer(ISender sender, ICorrelationContext correlation, ILogger<UserRegisteredConsumer> logger)
+    : MotoFlowConsumer<UserRegistered>(correlation, logger)
+{
+    protected override Task HandleAsync(UserRegistered message, CancellationToken cancellationToken) =>
+        sender.Send(new SyncSellerCommand(message.UserId, message.FullName, message.Roles), cancellationToken);
+}
+
+public sealed class UserRoleChangedConsumer(ISender sender, ICorrelationContext correlation, ILogger<UserRoleChangedConsumer> logger)
+    : MotoFlowConsumer<UserRoleChanged>(correlation, logger)
+{
+    protected override Task HandleAsync(UserRoleChanged message, CancellationToken cancellationToken) =>
+        sender.Send(new SyncSellerCommand(message.UserId, message.FullName, message.Roles), cancellationToken);
+}
+
+public sealed class UserDeactivatedConsumer(ISender sender, ICorrelationContext correlation, ILogger<UserDeactivatedConsumer> logger)
+    : MotoFlowConsumer<UserDeactivated>(correlation, logger)
+{
+    protected override Task HandleAsync(UserDeactivated message, CancellationToken cancellationToken) =>
+        sender.Send(new DeactivateSellerCommand(message.UserId), cancellationToken);
 }

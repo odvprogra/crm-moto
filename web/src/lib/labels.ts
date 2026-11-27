@@ -47,6 +47,17 @@ const SALE: StatusMap = {
   cancelled: { label: 'Cancelada', tone: 'cancelled' },
 };
 
+const OPPORTUNITY_STAGE: StatusMap = {
+  new: { label: 'Nueva', tone: 'pending' },
+  contacted: { label: 'Contactada', tone: 'active' },
+  qualified: { label: 'Calificada', tone: 'active' },
+  test_drive: { label: 'Prueba de manejo', tone: 'active' },
+  quoted: { label: 'Cotizada', tone: 'attention' },
+  negotiation: { label: 'Negociación', tone: 'attention' },
+  won: { label: 'Ganada', tone: 'done' },
+  lost: { label: 'Perdida', tone: 'cancelled' },
+};
+
 const PART_USAGE: StatusMap = {
   requested: { label: 'Solicitado', tone: 'pending' },
   reserved: { label: 'Reservado', tone: 'done' },
@@ -75,6 +86,7 @@ export const reservationStatus = (status: string) => lookup(RESERVATION, status)
 export const saleStatus = (status: string) => lookup(SALE, status);
 export const partUsageStatus = (status: string) => lookup(PART_USAGE, status);
 export const customerType = (type: string) => lookup(CUSTOMER_TYPE, type);
+export const opportunityStage = (stage: string) => lookup(OPPORTUNITY_STAGE, stage);
 
 export const ORDER_STATUS_OPTIONS = options(ORDER);
 export const UNIT_STATUS_OPTIONS = options(UNIT);
@@ -82,6 +94,54 @@ export const QUOTATION_STATUS_OPTIONS = options(QUOTATION);
 export const RESERVATION_STATUS_OPTIONS = options(RESERVATION);
 export const SALE_STATUS_OPTIONS = options(SALE);
 export const CUSTOMER_TYPE_OPTIONS = options(CUSTOMER_TYPE);
+export const OPPORTUNITY_STAGE_OPTIONS = options(OPPORTUNITY_STAGE);
+
+export const OPEN_OPPORTUNITY_STAGES = [
+  'new',
+  'contacted',
+  'qualified',
+  'test_drive',
+  'quoted',
+  'negotiation',
+] as const;
+
+export const MANUAL_OPPORTUNITY_STAGES = [
+  'new',
+  'contacted',
+  'qualified',
+  'test_drive',
+  'negotiation',
+] as const;
+
+export const LEAD_SOURCES: Record<string, string> = {
+  walk_in: 'Visita al local',
+  phone: 'Llamada',
+  whatsapp: 'WhatsApp',
+  social_media: 'Redes sociales',
+  website: 'Sitio web',
+  referral: 'Referido',
+  event: 'Feria o evento',
+  other: 'Otro',
+};
+
+export const PAYMENT_PREFERENCES: Record<string, string> = {
+  undecided: 'Por definir',
+  cash: 'Contado',
+  financing: 'Financiamiento',
+};
+
+export const ACTIVITY_TYPES: Record<string, string> = {
+  call: 'Llamada',
+  whatsapp: 'WhatsApp',
+  email: 'Correo',
+  visit: 'Visita',
+  test_drive: 'Prueba de manejo',
+  note: 'Nota',
+};
+
+export function labelOptions(labels: Record<string, string>) {
+  return Object.entries(labels).map(([value, label]) => ({ value, label }));
+}
 
 export const PAYMENT_METHODS: Record<string, string> = {
   cash: 'Efectivo',

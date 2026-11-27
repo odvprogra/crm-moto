@@ -8,12 +8,13 @@ public sealed class SalesProcessTests
     private static readonly DateTime Now = new(2026, 11, 7, 12, 0, 0, DateTimeKind.Utc);
     private static readonly UnitSnapshot Unit = new(Guid.NewGuid(), "JKAEXK40ABN000101", "Kawasaki Ninja 400 ABS 2026", "Verde", 50000m);
     private static readonly SimulatedPayment Approved = new(PaymentMethod.Cash, "EFE-1", true, "OK");
+    private static readonly SellerRef Seller = SellerRef.Create(Guid.NewGuid(), "Ana Rojas");
 
     private static Customer NewCustomer() =>
         Customer.RegisterCustomer("Carlos Méndez", DocumentId.Create("7654321"), "76543210", Email.Create("carlos@mail.com"), null, Now);
 
     private static Quotation NewQuotation(Customer customer, Discount? discount = null, IReadOnlyCollection<QuotationItemDraft>? items = null) =>
-        Quotation.Create("COT-000001", customer, Unit, true, items ?? [], discount ?? new NoDiscount(), Now, 7);
+        Quotation.Create("COT-000001", customer, Seller, null, Unit, true, items ?? [], discount ?? new NoDiscount(), Now, 7);
 
     private static (Customer Customer, Quotation Quotation, Reservation Reservation) ActiveReservation(Customer? customer = null)
     {
@@ -50,7 +51,7 @@ public sealed class SalesProcessTests
     public void A_unit_that_is_not_available_cannot_be_quoted()
     {
         var exception = Assert.Throws<DomainException>(() =>
-            Quotation.Create("COT-000001", NewCustomer(), Unit, false, [], new NoDiscount(), Now, 7));
+            Quotation.Create("COT-000001", NewCustomer(), Seller, null, Unit, false, [], new NoDiscount(), Now, 7));
 
         Assert.Equal("quotation.unit_not_available", exception.Code);
     }

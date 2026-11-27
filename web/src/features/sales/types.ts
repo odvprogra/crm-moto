@@ -8,11 +8,18 @@ export type UnitSnapshot = {
   price: number;
 };
 
+export type SellerRef = {
+  id: string;
+  name: string;
+};
+
 export type QuotationSummary = {
   id: string;
   number: string;
   customerId: string;
   customerName: string;
+  seller: SellerRef;
+  opportunityId: string | null;
   motorcycleDescription: string;
   total: number;
   status: string;
@@ -33,6 +40,8 @@ export type Quotation = {
   number: string;
   customerId: string;
   customerName: string;
+  seller: SellerRef;
+  opportunityId: string | null;
   unit: UnitSnapshot;
   items: QuotationItem[];
   discountType: 'none' | 'percentage' | 'amount';
@@ -54,6 +63,8 @@ export type Reservation = {
   quotationId: string;
   customerId: string;
   customerName: string;
+  seller: SellerRef;
+  opportunityId: string | null;
   unit: UnitSnapshot;
   status: string;
   requestedAt: string;
@@ -71,6 +82,8 @@ export type Sale = {
   quotationId: string;
   customerId: string;
   customerName: string;
+  seller: SellerRef;
+  opportunityId: string | null;
   unit: UnitSnapshot;
   total: number;
   paymentMethod: string;
@@ -99,6 +112,67 @@ export type UnitOption = {
   identifier: string;
   color: string;
   price: number | null;
+};
+
+export type OpportunitySummary = {
+  id: string;
+  number: string;
+  customerId: string;
+  customerName: string;
+  seller: SellerRef;
+  source: string;
+  interest: string;
+  budget: number | null;
+  paymentPreference: string;
+  stage: string;
+  lastActivityAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+};
+
+export type OpportunityActivity = {
+  id: string;
+  type: string;
+  notes: string;
+  occurredAt: string;
+  author: SellerRef;
+  createdAt: string;
+};
+
+export type Opportunity = Omit<OpportunitySummary, 'lastActivityAt'> & {
+  quotedAt: string | null;
+  saleId: string | null;
+  lostReason: string | null;
+  activities: OpportunityActivity[];
+  quotations: QuotationSummary[];
+};
+
+export type PipelineStage = {
+  stage: string;
+  count: number;
+  budget: number;
+};
+
+export type Seller = {
+  id: string;
+  fullName: string;
+  isActive: boolean;
+  openOpportunities: number;
+  wonThisMonth: number;
+  lostThisMonth: number;
+  salesThisMonth: number;
+  revenueThisMonth: number;
+};
+
+export type SellerOption = {
+  id: string;
+  fullName: string;
+};
+
+export type OpportunityFormState = {
+  message?: string;
+  fieldErrors?: Record<string, string>;
 };
 
 export type QuotationFormState = {

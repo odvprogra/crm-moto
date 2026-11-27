@@ -1,16 +1,17 @@
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/components/ui/action-form';
+import { Notice } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { Section } from '@/components/ui/section';
 import { quotationAction } from '@/features/sales/actions';
 import { getQuotation } from '@/features/sales/api';
 import { QuotationDetails } from '@/features/sales/components/sales-details';
-import { PERMISSIONS } from '@/lib/auth/roles';
+import { hasAnyRole, PERMISSIONS } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 
 export default async function QuotationPage({ params }: PageProps<'/ventas/cotizaciones/[id]'>) {
-  await requireSession(PERMISSIONS.sales);
+  const session = await requireSession(PERMISSIONS.sales);
   const { id } = await params;
   const quotation = await getQuotation(id);
 
@@ -19,6 +20,8 @@ export default async function QuotationPage({ params }: PageProps<'/ventas/cotiz
   }
 
   const open = quotation.status === 'created' || quotation.status === 'sent';
+  const canManage =
+    hasAnyRole(session.roles, PERMISSIONS.salesAdmin) || quotation.seller.id === session.userId;
 
   return (
     <div className="flex flex-col gap-5">
@@ -40,7 +43,13 @@ export default async function QuotationPage({ params }: PageProps<'/ventas/cotiz
         }
       />
       <QuotationDetails quotation={quotation} />
-      {open && (
+      {open && !canManage && (
+        <Notice>
+          Esta cotización pertenece a {quotation.seller.name}. Solo el vendedor asignado o un
+          administrador pueden enviarla, aceptarla o rechazarla.
+        </Notice>
+      )}
+      {open && canManage && (
         <Section
           title="Acciones"
           description="Al aceptar se reserva la unidad por 48 horas para este cliente."

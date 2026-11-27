@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDate, formatMoney } from '@/lib/format';
 import {
   customerType,
+  opportunityStage,
   quotationStatus,
   reservationStatus,
   saleStatus,
@@ -69,6 +70,7 @@ export function OwnedMotorcycles({ motorcycles }: { motorcycles: OwnedMotorcycle
 
 export function CommercialHistory({ history }: { history: CustomerHistory }) {
   const empty =
+    history.opportunities.length === 0 &&
     history.quotations.length === 0 &&
     history.reservations.length === 0 &&
     history.sales.length === 0;
@@ -78,7 +80,7 @@ export function CommercialHistory({ history }: { history: CustomerHistory }) {
       {empty ? (
         <EmptyState
           title="Sin movimientos comerciales"
-          description="Las cotizaciones, reservas y ventas del cliente aparecerán aquí."
+          description="Las oportunidades, cotizaciones, reservas y ventas del cliente aparecerán aquí."
         />
       ) : (
         <ul className="divide-y divide-line">
@@ -98,6 +100,15 @@ export function CommercialHistory({ history }: { history: CustomerHistory }) {
               title="Reserva"
               detail={`${reservation.unit.description} · ${formatDate(reservation.requestedAt)}`}
               status={reservationStatus(reservation.status)}
+            />
+          ))}
+          {history.opportunities.map((opportunity) => (
+            <HistoryRow
+              key={opportunity.id}
+              href={`/ventas/oportunidades/${opportunity.id}`}
+              title={`Oportunidad ${opportunity.number}`}
+              detail={`${opportunity.interest} · ${opportunity.seller.name} · ${formatDate(opportunity.createdAt)}`}
+              status={opportunityStage(opportunity.stage)}
             />
           ))}
           {history.quotations.map((quotation) => (

@@ -13,16 +13,20 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, IDo
 {
     public const string QuotationNumbers = "quotation_numbers";
     public const string SaleNumbers = "sale_numbers";
+    public const string OpportunityNumbers = "opportunity_numbers";
 
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Quotation> Quotations => Set<Quotation>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<Opportunity> Opportunities => Set<Opportunity>();
+    public DbSet<Seller> Sellers => Set<Seller>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasSequence<long>(QuotationNumbers);
         modelBuilder.HasSequence<long>(SaleNumbers);
+        modelBuilder.HasSequence<long>(OpportunityNumbers);
         base.OnModelCreating(modelBuilder);
     }
 }
@@ -36,6 +40,12 @@ internal static class UnitSnapshotMapping
         unit.Property(u => u.Description).HasColumnName("unit_description").HasMaxLength(200);
         unit.Property(u => u.Color).HasColumnName("unit_color").HasMaxLength(40);
         unit.Property(u => u.Price).HasColumnName("unit_price").HasPrecision(12, 2);
+    }
+
+    public static void MapSeller(this ComplexPropertyBuilder<SellerRef> seller)
+    {
+        seller.Property(s => s.Id).HasColumnName("seller_id");
+        seller.Property(s => s.Name).HasColumnName("seller_name").HasMaxLength(120);
     }
 }
 
@@ -64,6 +74,8 @@ internal sealed class QuotationConfiguration : IEntityTypeConfiguration<Quotatio
         builder.HasIndex(q => q.Number).IsUnique();
         builder.Property(q => q.CustomerName).HasMaxLength(120);
         builder.OwnsOne(q => q.Unit, unit => unit.MapUnit());
+        builder.ComplexProperty(q => q.Seller, seller => seller.MapSeller());
+        builder.HasIndex(q => q.OpportunityId);
         builder.Property(q => q.Status).HasConversion(new SnakeCaseEnumConverter<QuotationStatus>()).HasMaxLength(20);
         builder.Property(q => q.DiscountType).HasConversion(new SnakeCaseEnumConverter<DiscountType>()).HasMaxLength(20);
         builder.Property(q => q.DiscountValue).HasPrecision(12, 2);
@@ -95,6 +107,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.ToTable("reservations");
         builder.Property(r => r.CustomerName).HasMaxLength(120);
         builder.OwnsOne(r => r.Unit, unit => unit.MapUnit());
+        builder.ComplexProperty(r => r.Seller, seller => seller.MapSeller());
         builder.Property(r => r.Status).HasConversion(new SnakeCaseEnumConverter<ReservationStatus>()).HasMaxLength(20);
         builder.Property(r => r.Reason).HasMaxLength(300);
         builder.HasIndex(r => r.Status);
@@ -111,6 +124,7 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         builder.HasIndex(s => s.Number).IsUnique();
         builder.Property(s => s.CustomerName).HasMaxLength(120);
         builder.OwnsOne(s => s.Unit, unit => unit.MapUnit());
+        builder.ComplexProperty(s => s.Seller, seller => seller.MapSeller());
         builder.Property(s => s.Total).HasPrecision(12, 2);
         builder.Property(s => s.PaymentMethod).HasConversion(new SnakeCaseEnumConverter<PaymentMethod>()).HasMaxLength(20);
         builder.Property(s => s.PaymentReference).HasMaxLength(60);
@@ -119,6 +133,53 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         builder.Property(s => s.CancelReason).HasMaxLength(300);
         builder.HasIndex(s => s.Status);
         builder.HasIndex(s => s.CustomerId);
+    }
+}
+
+internal sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opportunity>
+{
+    public void Configure(EntityTypeBuilder<Opportunity> builder)
+    {
+        builder.ToTable("opportunities");
+        builder.Ignore(o => o.IsOpen);
+        builder.Property(o => o.Number).HasMaxLength(20);
+        builder.HasIndex(o => o.Number).IsUnique();
+        builder.Property(o => o.CustomerName).HasMaxLength(120);
+        builder.ComplexProperty(o => o.Seller, seller => seller.MapSeller());
+        builder.Property(o => o.Source).HasConversion(new SnakeCaseEnumConverter<LeadSource>()).HasMaxLength(20);
+        builder.Property(o => o.Interest).HasMaxLength(200);
+        builder.Property(o => o.Budget).HasPrecision(12, 2);
+        builder.Property(o => o.PaymentPreference).HasConversion(new SnakeCaseEnumConverter<PaymentPreference>()).HasMaxLength(20);
+        builder.Property(o => o.Stage).HasConversion(new SnakeCaseEnumConverter<OpportunityStage>()).HasMaxLength(20);
+        builder.Property(o => o.LostReason).HasMaxLength(300);
+        builder.Property(o => o.LostReasonCode).HasConversion(new SnakeCaseEnumConverter<LostReasonCode>()).HasMaxLength(30);
+        builder.Property(o => o.NextActionNote).HasMaxLength(300);
+        builder.HasIndex(o => o.NextActionAt);
+        builder.HasMany(o => o.Activities).WithOne().HasForeignKey(a => a.OpportunityId);
+        builder.Navigation(o => o.Activities).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(o => o.Stage);
+        builder.HasIndex(o => o.CustomerId);
+    }
+}
+
+internal sealed class OpportunityActivityConfiguration : IEntityTypeConfiguration<OpportunityActivity>
+{
+    public void Configure(EntityTypeBuilder<OpportunityActivity> builder)
+    {
+        builder.ToTable("opportunity_activities");
+        builder.Property(a => a.Type).HasConversion(new SnakeCaseEnumConverter<ActivityType>()).HasMaxLength(20);
+        builder.Property(a => a.Notes).HasMaxLength(500);
+        builder.Property(a => a.AuthorName).HasMaxLength(120);
+        builder.HasIndex(a => new { a.OpportunityId, a.OccurredAt });
+    }
+}
+
+internal sealed class SellerConfiguration : IEntityTypeConfiguration<Seller>
+{
+    public void Configure(EntityTypeBuilder<Seller> builder)
+    {
+        builder.ToTable("sellers");
+        builder.Property(s => s.FullName).HasMaxLength(120);
     }
 }
 
@@ -171,6 +232,33 @@ internal sealed class SaleRepository(SalesDbContext context) : ISaleRepository
         $"VTA-{await context.NextValueAsync(SalesDbContext.SaleNumbers, cancellationToken):D6}";
 
     public void Add(Sale sale) => context.Sales.Add(sale);
+}
+
+internal sealed class OpportunityRepository(SalesDbContext context) : IOpportunityRepository
+{
+    public Task<Opportunity?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Opportunities.Include(o => o.Activities).FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Opportunity>> ListDueFollowUpsAsync(DateTime now, CancellationToken cancellationToken) =>
+        await context.Opportunities
+            .Where(o => o.NextActionAt != null && o.NextActionAt <= now && o.NextActionRemindedAt == null
+                && o.Stage != OpportunityStage.Won && o.Stage != OpportunityStage.Lost)
+            .OrderBy(o => o.NextActionAt)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+    public async Task<string> NextNumberAsync(CancellationToken cancellationToken) =>
+        $"OPO-{await context.NextValueAsync(SalesDbContext.OpportunityNumbers, cancellationToken):D6}";
+
+    public void Add(Opportunity opportunity) => context.Opportunities.Add(opportunity);
+}
+
+internal sealed class SellerRepository(SalesDbContext context) : ISellerRepository
+{
+    public Task<Seller?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Sellers.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public void Add(Seller seller) => context.Sellers.Add(seller);
 }
 
 internal static class SequenceExtensions

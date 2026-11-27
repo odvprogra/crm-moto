@@ -22,15 +22,31 @@ public sealed record SimulatedPayment(PaymentMethod Method, string Reference, bo
 public sealed record PaymentSimulatedDomainEvent(Guid SaleId, PaymentMethod Method, string Reference, decimal Amount) : DomainEvent;
 
 public sealed record SaleConfirmedDomainEvent(
-    Guid SaleId, string Number, Guid ReservationId, Guid CustomerId, Guid UnitId, string MotorcycleDescription, decimal Total) : DomainEvent;
+    Guid SaleId,
+    string Number,
+    Guid ReservationId,
+    Guid CustomerId,
+    Guid UnitId,
+    string MotorcycleDescription,
+    decimal Total,
+    SellerRef Seller,
+    Guid? OpportunityId) : DomainEvent;
 
 public sealed record SaleReadyForDeliveryDomainEvent(Guid SaleId) : DomainEvent;
 
 public sealed record MotorcycleDeliveredDomainEvent(
-    Guid SaleId, string Number, Guid CustomerId, string CustomerName, Guid UnitId, string MotorcycleDescription, DateTime DeliveredAt) : DomainEvent;
+    Guid SaleId,
+    string Number,
+    Guid CustomerId,
+    string CustomerName,
+    Guid UnitId,
+    string MotorcycleDescription,
+    DateTime DeliveredAt,
+    SellerRef Seller) : DomainEvent;
 
 public sealed record SaleCancelledDomainEvent(
-    Guid SaleId, string Number, Guid CustomerId, Guid UnitId, string MotorcycleDescription, string Reason) : DomainEvent;
+    Guid SaleId, string Number, Guid CustomerId, Guid UnitId, string MotorcycleDescription, string Reason, SellerRef Seller, Guid? OpportunityId)
+    : DomainEvent;
 
 public sealed class Sale : AggregateRoot
 {
@@ -43,6 +59,8 @@ public sealed class Sale : AggregateRoot
     public Guid QuotationId { get; private set; }
     public Guid CustomerId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
+    public SellerRef Seller { get; private set; } = null!;
+    public Guid? OpportunityId { get; private set; }
     public UnitSnapshot Unit { get; private set; } = null!;
     public decimal Total { get; private set; }
     public PaymentMethod PaymentMethod { get; private set; }
@@ -83,6 +101,8 @@ public sealed class Sale : AggregateRoot
             QuotationId = quotation.Id,
             CustomerId = customer.Id,
             CustomerName = customer.FullName,
+            Seller = reservation.Seller,
+            OpportunityId = reservation.OpportunityId,
             Unit = reservation.Unit with { },
             Total = quotation.Total,
             PaymentMethod = payment.Method,
@@ -92,7 +112,7 @@ public sealed class Sale : AggregateRoot
         };
         sale.Raise(new PaymentSimulatedDomainEvent(sale.Id, payment.Method, payment.Reference, sale.Total));
         sale.Raise(new SaleConfirmedDomainEvent(
-            sale.Id, number, reservation.Id, customer.Id, sale.Unit.UnitId, sale.Unit.Description, sale.Total));
+            sale.Id, number, reservation.Id, customer.Id, sale.Unit.UnitId, sale.Unit.Description, sale.Total, sale.Seller, sale.OpportunityId));
         return sale;
     }
 
@@ -123,7 +143,7 @@ public sealed class Sale : AggregateRoot
         Status = SaleStatus.Delivered;
         DeliveredAt = now;
         DeliveryNotes = Guard.Optional(notes);
-        Raise(new MotorcycleDeliveredDomainEvent(Id, Number, CustomerId, CustomerName, Unit.UnitId, Unit.Description, now));
+        Raise(new MotorcycleDeliveredDomainEvent(Id, Number, CustomerId, CustomerName, Unit.UnitId, Unit.Description, now, Seller));
     }
 
     public void Cancel(string reason, DateTime now)
@@ -136,7 +156,7 @@ public sealed class Sale : AggregateRoot
         CancelReason = Guard.Required(reason, "sale.cancel_reason_required", "Indica el motivo de la cancelación.");
         Status = SaleStatus.Cancelled;
         CancelledAt = now;
-        Raise(new SaleCancelledDomainEvent(Id, Number, CustomerId, Unit.UnitId, Unit.Description, CancelReason));
+        Raise(new SaleCancelledDomainEvent(Id, Number, CustomerId, Unit.UnitId, Unit.Description, CancelReason, Seller, OpportunityId));
     }
 
     public void RecordOwnerAssigned(DateTime now) => OwnerAssignedAt ??= now;

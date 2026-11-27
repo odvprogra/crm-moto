@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/components/ui/action-form';
+import { Notice } from '@/components/ui/alert';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { ButtonLink } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
@@ -8,11 +9,11 @@ import { TextField } from '@/components/ui/text-field';
 import { cancelSaleAction, deliverSaleAction } from '@/features/sales/actions';
 import { getSale } from '@/features/sales/api';
 import { SaleDetails } from '@/features/sales/components/sales-details';
-import { PERMISSIONS } from '@/lib/auth/roles';
+import { hasAnyRole, PERMISSIONS } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 
 export default async function SalePage({ params }: PageProps<'/ventas/[id]'>) {
-  await requireSession(PERMISSIONS.sales);
+  const session = await requireSession(PERMISSIONS.sales);
   const { id } = await params;
   const sale = await getSale(id);
 
@@ -21,6 +22,8 @@ export default async function SalePage({ params }: PageProps<'/ventas/[id]'>) {
   }
 
   const cancellable = sale.status === 'confirmed' || sale.status === 'ready_for_delivery';
+  const canManage =
+    hasAnyRole(session.roles, PERMISSIONS.salesAdmin) || sale.seller.id === session.userId;
 
   return (
     <div className="flex flex-col gap-5">
@@ -50,7 +53,14 @@ export default async function SalePage({ params }: PageProps<'/ventas/[id]'>) {
         </Section>
       )}
 
-      {cancellable && (
+      {cancellable && !canManage && (
+        <Notice>
+          Esta venta pertenece a {sale.seller.name}. Solo el vendedor asignado o un administrador
+          pueden registrar la entrega o cancelarla.
+        </Notice>
+      )}
+
+      {cancellable && canManage && (
         <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
           {sale.status === 'ready_for_delivery' && (
             <Section

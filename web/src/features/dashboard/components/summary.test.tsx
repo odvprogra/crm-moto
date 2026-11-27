@@ -12,6 +12,7 @@ describe('SummaryCards', () => {
           deliveredThisMonth: 21,
           activeReservations: 2,
           openQuotations: 5,
+          openOpportunities: 4,
         }}
         workshop={{ activeOrders: 9, byStatus: [], recentOrders: [] }}
       />,
