@@ -83,7 +83,7 @@ Puntos clave:
 | `motorcycle-service`   | Imagen común con `services/motorcycle/`         | 8080           | 5103 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
 | `workshop-service`     | Imagen común con `services/workshop/`           | 8080           | 5104 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
 | `inventory-service`    | Imagen común con `services/inventory/`          | 8080           | 5105 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
-| `notification-service` | Imagen común con `services/notification/`       | 8080           | 5106 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`, `mailpit`  | —               |
+| `notification-service` | `services/notification/Dockerfile` (Java 21)    | 8080           | 5106 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`, `mailpit`  | —               |
 | `postgres`             | `postgres:17.11-alpine`                         | 5432           | 5432 (solo desarrollo)     | backend        | —                                  | `postgres-data` |
 | `rabbitmq`             | `rabbitmq:4.3-management-alpine`                | 5672, 15672    | 15672 (consola web)        | backend        | —                                  | `rabbitmq-data` |
 | `mailpit`              | `axllent/mailpit:v1.33`                         | 1025, 8025     | 8025 (bandeja web)         | backend        | —                                  | —               |

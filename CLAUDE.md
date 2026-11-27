@@ -4,7 +4,10 @@ Proyecto 05 de Ingeniería Web 3: venta y servicio técnico de motocicletas. La 
 del docente; la definición vigente está en `Proyecto.md`, `Event_Storming.md`,
 `Diagrama_Arquitectura.md` y `Diagrama_Despliegue.md`. El `.docx` quedó como antecedente.
 
-El backend (.NET 10, seis microservicios, YARP, RabbitMQ, PostgreSQL) está en la raíz. El frontend
+El backend (seis microservicios, YARP, RabbitMQ, PostgreSQL) está en la raíz. Es políglota:
+Notification está en Java 21 + Spring Boot 4 (`services/notification`, módulos Maven) y el resto en
+.NET 10. Está en curso migrar Motorcycle a Python (FastAPI) y Sales e Inventory a TypeScript
+(NestJS), un servicio por vez. El frontend
 (Next.js 16) vive en `web/` y tiene su propio `CLAUDE.md`, sus reglas y sus skills;
 para cualquier cambio de pantalla se siguen esas reglas.
 
@@ -14,11 +17,15 @@ para cualquier cambio de pantalla se siguen esas reglas.
 | ------------------------- | -------------------------------------------- |
 | Compilar                  | `dotnet build MotoFlow.slnx`                 |
 | Pruebas de dominio        | `dotnet test MotoFlow.slnx`                  |
+| Pruebas de Notification (Java) | `mvn -f services/notification/pom.xml test` |
+| Reconstruir un servicio   | `docker compose up -d --build --no-deps <servicio>-service` |
 | Levantar todo (desarrollo) | `docker compose up --build -d` (necesita `.env`, copia de `.env.example`) |
 | Validar producción        | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet` con un `.env` de `.env.production.example` |
 | Prueba de punta a punta   | `python tests/e2e/flujo_demo.py` (API) y `cd tests/e2e && npm run ui` (navegador) |
+| Datos de prueba completos | `docker compose down -v && docker compose up -d` y luego `python tests/datos/cargar_datos.py` |
 | Verificar el frontend     | `cd web && npm run format && npm run lint && npm run typecheck && npm test && npm run build` |
 | Nueva migración           | `dotnet tool restore` y `dotnet ef migrations add <Nombre> -p services/<s>/src/MotoFlow.<S>.Infrastructure -o Migrations` |
+| Nueva migración (Java)    | Nuevo `V<n>__<nombre>.sql` en `services/notification/infrastructure/src/main/resources/db/migration` (Flyway) |
 
 ## Reglas que no se negocian
 
@@ -40,9 +47,16 @@ para cualquier cambio de pantalla se siguen esas reglas.
    endpoints de acciones devuelven el recurso actualizado.
 8. **Código en inglés; mensajes al usuario, documentación y commits del equipo en español.**
 9. **Si cambia el comportamiento, se actualizan en el mismo cambio** las pruebas, el
-   `Event_Storming.md` (reglas R1–R30) y el contrato de la API en `README.md`.
+   `Event_Storming.md` (reglas R1–R36) y el contrato de la API en `README.md`.
 10. **Cambios de modelo, con migración**, nunca editando una migración ya aplicada.
 11. **Ningún secreto ni puerto en `docker-compose.yml`.** Las contraseñas salen del `.env` con
     `${VAR:?}`; los puertos y los datos de ejemplo van en `docker-compose.override.yml`, y lo de
     producción en `docker-compose.prod.yml`. Lo que es solo de desarrollo (`Seed:DemoData`,
     `OpenApi:Enabled`) queda apagado por defecto en la base.
+12. **En los servicios que no son .NET valen las mismas reglas.** Las capas son módulos o paquetes
+    separados y el dominio no depende de nada externo: en Java, sin Spring ni anotaciones de JPA (se
+    mapea en `orm.xml`). Escrituras con el ORM y lecturas con SQL directo. Los mensajes respetan el
+    formato de RabbitMQ de `Diagrama_Arquitectura.md` §5.1 (exchange `MotoFlow.Contracts.<Contexto>:<Mensaje>`,
+    sobre de MassTransit, cola `<cola>_error`). Cada servicio copia solo los contratos que usa y
+    `shared/MotoFlow.Contracts` queda como referencia. Las colas conservan su nombre al cambiar de
+    lenguaje, para no dejar colas huérfanas acumulando mensajes.

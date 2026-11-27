@@ -54,6 +54,8 @@ comercial a la postventa **sin perder su trazabilidad**.
 | RF-06 | Confirmar la venta con un pago simulado.                                                                    |
 | RF-07 | Registrar la entrega de la moto y asociarla con su propietario.                                             |
 | RF-08 | Cancelar reservas y ventas, con motivo.                                                                     |
+| RF-27 | Gestionar el proceso previo a la venta con oportunidades: canal de origen, moto de interés, presupuesto, forma de pago, etapas (nueva, contactada, calificada, prueba de manejo, cotizada, negociación, ganada, perdida) y bitácora de actividades. |
+| RF-28 | Asignar un vendedor responsable que sigue a la oportunidad, la cotización, la reserva y la venta hasta la entrega; ver los resultados del mes por vendedor. |
 
 **Catálogo de motos**
 
@@ -62,6 +64,7 @@ comercial a la postventa **sin perder su trazabilidad**.
 | RF-09 | Administrar marcas, modelos, versiones y unidades (VIN, color, año, precio).                 |
 | RF-10 | Consultar la disponibilidad de unidades por modelo y versión.                                |
 | RF-11 | Registrar motos externas (con VIN o número de serie) para atenderlas en el taller.           |
+| RF-29 | Cargar la ficha técnica de cada versión y descargarla en PDF, por versión o por unidad.      |
 
 **Taller y postventa**
 
@@ -121,14 +124,15 @@ pagos, las reservas y las confirmaciones se simulan.
 **Extras** (solo si sobra tiempo): campañas de marketing, financiamiento, garantías avanzadas,
 aplicación móvil y cambio de propietario de una moto.
 
-**Quitado:** los recordatorios de mantenimiento y los seguimientos tipo CRM que traía la plantilla
-del frontend. El PDF no los pide.
+**Quitado:** los recordatorios de mantenimiento y los recordatorios programados de seguimiento que
+traía la plantilla del frontend. El PDF no los pide. La bitácora de actividades de una oportunidad
+(RF-27) sí entró, a pedido del grupo, como parte del proceso previo a la venta.
 
 ### Decisiones del grupo
 
 | Tema                         | Decisión                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------- |
-| Backend                      | .NET 10 (LTS), ASP.NET Core, EF Core, MediatR 12, MassTransit 8              |
+| Backend                      | .NET 10 (LTS), ASP.NET Core, EF Core, MediatR 12, MassTransit 8; Notification en Java 21 con Spring Boot 4 |
 | Gateway                      | YARP, con rutas por recurso (`/api/v1/customers`, `/api/v1/service-orders`…) |
 | Mensajería                   | RabbitMQ                                                                     |
 | Base de datos                | PostgreSQL, una base y un usuario por servicio                               |
@@ -157,8 +161,8 @@ lo único que queda publicado. Detalle en [Diagrama_Despliegue.md](Diagrama_Desp
 
 ## Diagrama de arquitectura
 
-MotoFlow Web (Next.js) llama al API Gateway (YARP), que enruta a seis microservicios .NET 10, cada uno
-con su base de datos. Los servicios se comunican por RabbitMQ con dos sagas: venta (orquestada por
+MotoFlow Web (Next.js) llama al API Gateway (YARP), que enruta a seis microservicios (cinco en .NET 10 y
+Notification en Java 21), cada uno con su base de datos. Los servicios se comunican por RabbitMQ con dos sagas: venta (orquestada por
 Sales) y repuestos (coreografía entre Workshop e Inventory). Detalle en
 [Diagrama_Arquitectura.md](Diagrama_Arquitectura.md).
 

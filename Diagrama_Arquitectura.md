@@ -89,7 +89,7 @@ flowchart TB
 | Servicio              | Responsabilidad (PDF)                                                 | Agregados                                    | Base de datos     | Tipo de contexto |
 | --------------------- | --------------------------------------------------------------------- | -------------------------------------------- | ----------------- | ---------------- |
 | Identity Service      | Registro, autenticación, usuarios y roles                             | `User`                                       | `identity_db`     | Genérico         |
-| Customer / Sales Service | Prospectos, clientes, cotizaciones, reservas y confirmación de ventas | `Customer`, `Quotation`, `Reservation`, `Sale` | `sales_db`     | Núcleo           |
+| Customer / Sales Service | Prospectos, clientes, oportunidades, cotizaciones, reservas y confirmación de ventas, con su vendedor | `Customer`, `Opportunity`, `Quotation`, `Reservation`, `Sale`, `Seller` (copia) | `sales_db`     | Núcleo           |
 | Motorcycle Service    | Catálogo, unidades, VIN, disponibilidad y relación con el propietario | `Brand`, `MotorcycleModel`, `MotorcycleUnit` | `motorcycle_db`   | Núcleo           |
 | Workshop Service      | Órdenes de servicio, diagnóstico, técnicos, estados e historial       | `ServiceOrder`, `Technician`, `MaintenanceRecord` | `workshop_db` | Núcleo           |
 | Inventory Service     | Repuestos, stock, reservas y consumo asociado a órdenes               | `Part` (con `StockReservation`)              | `inventory_db`    | Soporte          |
@@ -100,11 +100,11 @@ flowchart TB
 | Servicio     | Tablas                                                                                                     |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
 | Identity     | `users` (los roles son una columna de tipo arreglo), `outbox`, `inbox`                                     |
-| Sales        | `customers`, `quotations`, `quotation_items`, `reservations`, `sales`, `outbox`, `inbox`                   |
-| Motorcycle   | `brands`, `models`, `versions`, `units`, `outbox`, `inbox`                                                 |
+| Sales        | `customers`, `opportunities`, `opportunity_activities`, `quotations`, `quotation_items`, `reservations`, `sales`, `sellers` (copia de Identity), `outbox`, `inbox` |
+| Motorcycle   | `brands`, `models`, `versions` (con las columnas `spec_*` de la ficha técnica), `units`, `outbox`, `inbox` |
 | Workshop     | `service_orders`, `diagnoses`, `work_items`, `part_usages`, `observations`, `status_history`, `technicians`, `maintenance_records`, `motorcycles_ref`, `outbox`, `inbox` |
 | Inventory    | `parts`, `stock_reservations`, `stock_movements`, `outbox`, `inbox`                                        |
-| Notification | `notifications`, `contacts_ref`, `outbox`, `inbox` (las plantillas de los avisos están en el código)       |
+| Notification | `notifications`, `notification_reads`, `contacts_ref`, `inbox_messages` (las plantillas de los avisos están en el código) |
 
 En todos los servicios, `outbox` e `inbox` son las tablas `outbox_message`, `outbox_state` e
 `inbox_state` de MassTransit. Las tablas `*_ref` son **copias locales mínimas** de datos de otro servicio, actualizadas por eventos.
@@ -217,6 +217,24 @@ los logs de todos los servicios. En el código, cada mensaje hereda de `Integrat
 (`shared/MotoFlow.Contracts`), que lleva `eventId`, `occurredAt`, `correlationId`, `producer` y
 `version`; MassTransit agrega el tipo del mensaje en su propio sobre.
 
+#### Cómo se ve en RabbitMQ (todos los lenguajes)
+
+Los servicios no comparten lenguaje (Notification está en Java), así que el formato en el broker es
+el contrato. Se usa el de MassTransit, porque los servicios .NET ya lo hablan:
+
+| Pieza              | Formato                                                                                      |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Exchange del tipo  | `MotoFlow.Contracts.<Contexto>:<Mensaje>`, fanout y durable. Ej.: `MotoFlow.Contracts.Sales:QuotationSent` |
+| Cola del consumidor | `<servicio>-<consumidor-en-kebab>`, clásica y durable, con un exchange fanout del mismo nombre enlazado al del tipo. Ej.: `notification-quotation-sent` |
+| Comandos           | Se envían a la cola del destinatario (`motorcycle-reserve-unit`, ver §5.2)                    |
+| Cuerpo             | JSON en camelCase, `content-type: application/vnd.masstransit+json`: `{ "messageId", "correlationId", "messageType": ["urn:message:MotoFlow.Contracts.Sales:QuotationSent"], "message": { …campos del contrato, eventId, occurredAt, correlationId, producer, version } }` |
+| Fechas y montos    | Fechas ISO 8601 en UTC; si llegan sin zona se leen como UTC. Montos como número JSON          |
+| Error              | Tras 3 reintentos (0,5 s, 2 s y 5 s) el mensaje pasa a `<cola>_error`                       |
+
+`shared/MotoFlow.Contracts` sigue siendo la referencia de los campos. Un servicio en otro lenguaje
+copia solo los contratos que usa (Notification los tiene en
+`services/notification/application/src/main/java/com/motoflow/contracts`).
+
 ### 5.2 Comandos (Sales → Motorcycle)
 
 | Comando          | Qué pide                                    | Respuesta                                               |
@@ -233,12 +251,13 @@ Los eventos del PDF (`MotorcycleReserved`, `MotorcycleSold`, `ServiceOrderCreate
 
 | Evento                          | Publica      | Consumen                      |
 | ------------------------------- | ------------ | ----------------------------- |
-| `UserRegistered`                | Identity     | Workshop                      |
-| `UserRoleChanged`               | Identity     | Workshop                      |
-| `UserDeactivated`               | Identity     | Workshop                      |
+| `UserRegistered`                | Identity     | Workshop, Sales               |
+| `UserRoleChanged`               | Identity     | Workshop, Sales               |
+| `UserDeactivated`               | Identity     | Workshop, Sales               |
 | `ProspectRegistered`            | Sales        | Notification                  |
 | `CustomerRegistered`            | Sales        | Notification                  |
 | `CustomerContactUpdated`        | Sales        | Notification                  |
+| `OpportunityAssigned`           | Sales        | Notification                  |
 | `QuotationSent`                 | Sales        | Notification                  |
 | `ReservationActivated`          | Sales        | Notification                  |
 | `ReservationExpired`            | Sales        | Notification                  |
@@ -263,7 +282,14 @@ Los eventos del PDF (`MotorcycleReserved`, `MotorcycleSold`, `ServiceOrderCreate
 | `PartReservationReleased`       | Inventory    | Workshop                      |
 | `LowStockDetected`              | Inventory    | Notification                  |
 
-Los demás eventos del Event Storming (`QuotationCreated`, `DiagnosisRegistered`,
+`QuotationSent`, `ReservationActivated`, `ReservationExpired`, `SaleConfirmed`,
+`MotorcycleDelivered` y `SaleCancelled` llevan `SellerId` y `SellerName`: el vendedor viaja con la
+venta. `OpportunityAssigned` sale solo cuando la oportunidad queda a cargo de otra persona (la abre o
+la reasigna el administrador) y genera un aviso interno para ese vendedor. Con `ReservationActivated`
+y `ReservationExpired`, Notification avisa también al vendedor.
+
+Los demás eventos del Event Storming (`QuotationCreated`, `OpportunityOpened`,
+`OpportunityStageChanged`, `VersionSpecsUpdated`, `DiagnosisRegistered`,
 `MaintenanceRecordAdded`, `UserPasswordChanged`, etc.) son **eventos de dominio**: se usan dentro de su servicio y no salen
 por RabbitMQ.
 
@@ -445,7 +471,7 @@ qué servicio lo atiende; si mañana un recurso cambia de servicio, el frontend 
 | `/api/v1/auth/**`                                                 | Identity     | Público (inicio de sesión, con límite de intentos); el resto lo valida Identity |
 | `/api/v1/users/**`                                                | Identity     | Admin                                                 |
 | `/api/v1/customers/**`                                            | Sales        | Admin, Sales, Receptionist                            |
-| `/api/v1/quotations/**`, `/api/v1/reservations/**`, `/api/v1/sales/**` | Sales   | Admin, Sales                                          |
+| `/api/v1/opportunities/**`, `/api/v1/quotations/**`, `/api/v1/reservations/**`, `/api/v1/sales/**`, `/api/v1/sellers/**` | Sales | Admin, Sales |
 | `/api/v1/brands/**`, `/api/v1/models/**`                          | Motorcycle   | Todos los autenticados (escritura: Admin)             |
 | `/api/v1/motorcycles/**`                                          | Motorcycle   | Todos los autenticados (detalle por acción en el servicio) |
 | `/api/v1/service-orders/**`, `/api/v1/technicians/**`             | Workshop     | Admin, Receptionist, Technician, WorkshopManager      |
@@ -527,6 +553,16 @@ services/<servicio>/
     └── MotoFlow.<Servicio>.Tests/           pruebas de dominio con xUnit
 ```
 
+Notification (Java 21 + Spring Boot 4) tiene las mismas capas como módulos de Maven, y el
+compilador impide que una capa use a otra que no le corresponde:
+
+| Capa .NET        | Módulo Java        | Qué tiene                                                                   |
+| ---------------- | ------------------ | --------------------------------------------------------------------------- |
+| `Domain`         | `domain/`          | Agregados en Java puro: sin Spring ni anotaciones de JPA                    |
+| `Application`    | `application/`     | Casos de uso, puertos, plantillas y políticas; tampoco depende de Spring    |
+| `Infrastructure` | `infrastructure/`  | JPA/Hibernate para escribir (mapeo en `orm.xml`), JDBC para leer, Spring AMQP con inbox propio, SMTP, migraciones Flyway |
+| `Api`            | `api/`             | Controladores, validación del JWT, Problem Details, `/health`               |
+
 ### 10.1 CQRS
 
 CQRS ligero, sin Event Sourcing: comandos y consultas van por caminos distintos dentro de cada
@@ -562,8 +598,8 @@ Una sola aplicación con menú por rol. La identidad visual se define después.
 | -------------- | ----------------- | --------------------------------------- | ------------------------------ |
 | Resumen        | `/`               | Todos                                   | Sales, Workshop                |
 | Clientes       | `/clientes`       | Admin, Sales, Receptionist              | Sales, Motorcycle, Workshop    |
-| Ventas         | `/ventas`         | Admin, Sales                            | Sales, Motorcycle              |
-| Catálogo       | `/catalogo`       | Todos (edición: Admin)                  | Motorcycle                     |
+| Ventas         | `/ventas` (oportunidades, cotizaciones, reservas, ventas y vendedores) | Admin, Sales | Sales, Motorcycle |
+| Catálogo       | `/catalogo` (con la ficha técnica y su PDF) | Todos (edición: Admin) | Motorcycle                     |
 | Taller         | `/taller`         | Admin, Receptionist, Technician, WorkshopManager | Workshop, Inventory   |
 | Repuestos      | `/repuestos`      | Admin, Technician, WorkshopManager      | Inventory                      |
 | Notificaciones | `/notificaciones` | Todos                                   | Notification                   |
@@ -599,17 +635,17 @@ En la defensa, cada patrón se explica como "problema → patrón → dónde est
 
 | Capa                 | Tecnología                                                                  |
 | -------------------- | --------------------------------------------------------------------------- |
-| Backend              | .NET 10 (LTS) con C# y ASP.NET Core                                         |
+| Backend              | .NET 10 (LTS) con C# y ASP.NET Core; Notification en Java 21 (LTS) con Spring Boot 4.1 |
 | Casos de uso         | MediatR 12.x (licencia Apache 2.0) y FluentValidation                      |
-| Escritura            | EF Core 10 con Npgsql                                                       |
-| Lectura              | Dapper sobre vistas y proyecciones                                          |
-| Mensajería           | RabbitMQ 4 con MassTransit 8 (outbox e inbox sobre EF Core)                 |
+| Escritura            | EF Core 10 con Npgsql; en Java, JPA (Hibernate 7) con migraciones Flyway   |
+| Lectura              | Dapper sobre vistas y proyecciones; en Java, JDBC de Spring                |
+| Mensajería           | RabbitMQ 4 con MassTransit 8 (outbox e inbox sobre EF Core); en Java, Spring AMQP con el mismo formato (§5.1) e inbox propio |
 | API Gateway          | YARP 2                                                                      |
 | Base de datos        | PostgreSQL 17, una base por servicio                                        |
 | Correo               | Mailpit (simulado) en desarrollo; SMTP con STARTTLS en producción           |
 | Frontend             | Next.js 16, React 19, TypeScript, Tailwind CSS 4                            |
 | Documentación de API | OpenAPI por servicio                                                        |
-| Pruebas              | xUnit (dominio y casos de uso), Vitest y Testing Library (frontend)         |
+| Pruebas              | xUnit (dominio y casos de uso), JUnit 5 (Notification), Vitest y Testing Library (frontend) |
 | Contenedores         | Docker y Docker Compose; Caddy como proxy HTTPS en producción               |
 
 MassTransit 9 y MediatR 13 pasaron a licencia comercial; por eso se fijan las versiones 8 y 12, que

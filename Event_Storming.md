@@ -78,6 +78,27 @@ La línea de tiempo completa, de izquierda a derecha. Los eventos con borde grue
 pivote**: marcan el paso de una fase a otra. El hilo que une todo es la moto, identificada por su
 **VIN** (o número de serie si es una moto externa).
 
+### 3.0 Fase comercial · Proceso previo a la venta
+
+```mermaid
+flowchart LR
+  o1["OpportunityOpened"]:::event --> o2["OpportunityActivityLogged"]:::event
+  o2 --> o3["OpportunityStageChanged"]:::event
+  o3 --> q["QuotationCreated"]:::event
+  q --> o4["OpportunityStageChanged<br/>(COTIZADA)"]:::event
+  o4 --> s["SaleConfirmed"]:::event --> w["OpportunityWon"]:::pivot
+  o3 --> l["OpportunityLost"]:::event
+  o1 --> r["OpportunitySellerReassigned"]:::event
+
+  classDef event fill:#FDBA74,stroke:#EA580C,color:#111827
+  classDef pivot fill:#FDBA74,stroke:#7C2D12,stroke-width:3px,color:#111827
+```
+
+Antes de cotizar, el asesor abre una **oportunidad**: registra cómo llegó el cliente, qué moto le
+interesa, su presupuesto y si piensa pagar al contado o financiar. Cada llamada, mensaje, visita o
+prueba de manejo queda en la bitácora de la oportunidad. El **vendedor** que abre la oportunidad la
+acompaña hasta la entrega: pasa a la cotización, a la reserva y a la venta.
+
 ### 3.1 Fase comercial · Captación y cotización
 
 ```mermaid
@@ -196,6 +217,52 @@ flowchart LR
 
 Cada diagrama muestra un proceso con los servicios separados en recuadros. Una flecha que cruza de
 un recuadro a otro es un **mensaje por RabbitMQ** (comando o evento de integración).
+
+### 4.0 Oportunidad y vendedor
+
+```mermaid
+flowchart LR
+  adv["Asesor comercial"]:::actor
+  adm["Administrador"]:::actor
+  idp["Identity"]:::external
+
+  subgraph sales["Customer / Sales Service"]
+    s0["SyncSeller"]:::command --> sl["Seller (copia)"]:::aggregate
+    c1["OpenOpportunity"]:::command --> a1["Opportunity"]:::aggregate --> e1["OpportunityOpened"]:::event
+    c2["LogActivity"]:::command --> a2["Opportunity"]:::aggregate --> e2["OpportunityActivityLogged"]:::event
+    c3["MoveOpportunity"]:::command --> a3["Opportunity"]:::aggregate --> e3["OpportunityStageChanged"]:::event
+    c4["ReassignSeller"]:::command --> a4["Opportunity"]:::aggregate --> e4["OpportunitySellerReassigned"]:::event
+    c5["LoseOpportunity"]:::command --> a5["Opportunity"]:::aggregate --> e5["OpportunityLost"]:::event
+    p1["Cuando se crea una cotización de la oportunidad<br/>entonces pasa a COTIZADA"]:::policy
+    p2["Cuando se confirma la venta<br/>entonces la oportunidad se gana"]:::policy --> e6["OpportunityWon"]:::event
+    p3["Cuando se cancela la venta<br/>entonces vuelve a NEGOCIACIÓN"]:::policy
+  end
+
+  subgraph notif["Notification Service"]
+    n1["Aviso interno al vendedor"]:::command
+  end
+
+  idp -- "UserRegistered / UserRoleChanged / UserDeactivated" --> s0
+  adv --> c1
+  adv --> c2
+  adv --> c3
+  adv --> c5
+  adm --> c1
+  adm --> c4
+  e1 -- "OpportunityAssigned (si la abre otra persona)" --> n1
+  e4 -- "OpportunityAssigned" --> n1
+
+  classDef actor fill:#FEF9C3,stroke:#CA8A04,color:#111827
+  classDef command fill:#BFDBFE,stroke:#2563EB,color:#111827
+  classDef aggregate fill:#FDE047,stroke:#A16207,color:#111827
+  classDef event fill:#FDBA74,stroke:#EA580C,color:#111827
+  classDef policy fill:#DDD6FE,stroke:#7C3AED,color:#111827
+  classDef external fill:#FBCFE8,stroke:#DB2777,color:#111827
+```
+
+Sales guarda una copia mínima de los usuarios con rol `Sales` (`sellers`), alimentada por los eventos
+de Identity, para que el administrador pueda asignar trabajo a otro vendedor y para el ranking del
+mes. Si un asesor actúa antes de que llegue el evento, Sales lo registra con los datos de su token.
 
 ### 4.1 Captación y cotización
 
@@ -577,6 +644,13 @@ flowchart LR
 | `RegisterCustomer`           | Asesor / Recepcionista  | Sales        | `Customer`       | `CustomerRegistered`                                      |
 | `ConvertProspectToCustomer`  | Asesor                  | Sales        | `Customer`       | `CustomerRegistered`                                      |
 | `UpdateCustomerContact`      | Asesor / Recepcionista  | Sales        | `Customer`       | `CustomerContactUpdated`                                  |
+| `OpenOpportunity`            | Asesor / Administrador  | Sales        | `Opportunity`    | `OpportunityOpened`                                       |
+| `UpdateOpportunity`          | Asesor                  | Sales        | `Opportunity`    | —                                                         |
+| `LogActivity`                | Asesor                  | Sales        | `Opportunity`    | `OpportunityActivityLogged` (y `OpportunityStageChanged` si avanza) |
+| `MoveOpportunity`            | Asesor                  | Sales        | `Opportunity`    | `OpportunityStageChanged`                                 |
+| `ReassignSeller`             | Administrador           | Sales        | `Opportunity`    | `OpportunitySellerReassigned`                             |
+| `LoseOpportunity`            | Asesor                  | Sales        | `Opportunity`    | `OpportunityLost`                                         |
+| `SyncSeller`                 | Política                | Sales        | `Seller`         | —                                                         |
 | `CreateQuotation`            | Asesor                  | Sales        | `Quotation`      | `QuotationCreated`                                        |
 | `SendQuotation`              | Asesor                  | Sales        | `Quotation`      | `QuotationSent`                                           |
 | `AcceptQuotation`            | Asesor                  | Sales        | `Quotation`      | `QuotationAccepted`                                       |
@@ -594,6 +668,7 @@ flowchart LR
 | `RegisterBrand`              | Administrador           | Motorcycle   | `Brand`          | `BrandRegistered`                                         |
 | `RegisterModel`              | Administrador           | Motorcycle   | `MotorcycleModel`| `ModelRegistered`                                         |
 | `AddVersion`                 | Administrador           | Motorcycle   | `MotorcycleModel`| `VersionAdded`                                            |
+| `UpdateVersionSpecs`         | Administrador           | Motorcycle   | `MotorcycleModel`| `VersionSpecsUpdated`                                     |
 | `RegisterUnit`               | Administrador           | Motorcycle   | `MotorcycleUnit` | `UnitRegistered`                                          |
 | `RegisterExternalMotorcycle` | Recepcionista           | Motorcycle   | `MotorcycleUnit` | `ExternalMotorcycleRegistered`, `OwnerAssigned`           |
 | `ReserveUnit`                | Sales (mensaje)         | Motorcycle   | `MotorcycleUnit` | `MotorcycleReserved` o `MotorcycleReservationRejected`    |
@@ -632,6 +707,14 @@ de notificaciones.
 
 | Cuando…                                                   | Entonces…                                                        | Reacciona    |
 | --------------------------------------------------------- | ---------------------------------------------------------------- | ------------ |
+| Un usuario recibe o pierde el rol `Sales`, o se desactiva | Sales actualiza su copia de vendedores                           | Sales        |
+| Se registra un contacto en una oportunidad NUEVA          | La oportunidad pasa a CONTACTADA                                 | Sales        |
+| Se registra una prueba de manejo                          | La oportunidad pasa a PRUEBA DE MANEJO (si estaba antes)         | Sales        |
+| Se crea una cotización de una oportunidad                 | La oportunidad pasa a COTIZADA                                   | Sales        |
+| Se confirma la venta de una oportunidad (`SaleConfirmed`) | La oportunidad se gana (`OpportunityWon`)                        | Sales        |
+| Se cancela esa venta (`SaleCancelled`)                    | La oportunidad vuelve a NEGOCIACIÓN                              | Sales        |
+| Una oportunidad queda a cargo de otra persona (`OpportunityAssigned`) | Se deja un aviso interno al vendedor                  | Notification |
+| La reserva queda activa o vence                           | Además del correo al cliente, se avisa al vendedor               | Notification |
 | Se acepta una cotización (`QuotationAccepted`)            | Se crea la reserva y se pide la unidad (`ReserveUnit`)           | Sales        |
 | La unidad queda reservada (`MotorcycleReserved`)          | La reserva se activa por 48 h                                    | Sales        |
 | La unidad no está disponible (`MotorcycleReservationRejected`) | La reserva se rechaza                                       | Sales        |
@@ -659,6 +742,9 @@ de notificaciones.
 | Read model                         | Servicio                | Se alimenta de                              | Lo usa                              |
 | ---------------------------------- | ----------------------- | ------------------------------------------- | ----------------------------------- |
 | Catálogo de motos                  | Motorcycle              | Marcas, modelos y versiones                 | Asesor, Administrador               |
+| Ficha técnica (JSON y PDF)         | Motorcycle              | Versión, su ficha técnica y la unidad       | Asesor, cliente (PDF)               |
+| Embudo de oportunidades            | Sales                   | Oportunidades abiertas por etapa            | Asesor, Administrador               |
+| Resultados por vendedor            | Sales                   | Oportunidades y ventas del mes por vendedor | Administrador, Asesor               |
 | Disponibilidad de unidades         | Motorcycle              | Estado de cada unidad                       | Asesor al cotizar                   |
 | Moto por VIN / motos de un cliente | Motorcycle              | Unidades y propietarios                     | Recepción, historial comercial      |
 | Historial comercial del cliente    | Sales                   | Cotizaciones, reservas y ventas             | Asesor                              |
@@ -685,11 +771,13 @@ de notificaciones.
 | ------------ | ------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Identity     | `User`              | `Email`, `PasswordHash`, `Role[]`                                                         | El correo es único; un usuario inactivo no inicia sesión ni cambia su contraseña |
 | Sales        | `Customer`          | `DocumentId` (CI/NIT), `Email`, `PhoneNumber`, intereses                                  | Un cliente necesita documento; un prospecto no        |
-| Sales        | `Quotation`         | `UnitSnapshot`, `QuotationItem[]`, `Money`, descuento, vigencia                           | Una sola unidad; aceptada no se modifica (R1, R3)     |
+| Sales        | `Opportunity`       | `SellerRef`, `OpportunityActivity[]`, canal, interés, presupuesto, forma de pago, etapa   | Avanza por etapas; cerrada no cambia (R32–R35)        |
+| Sales        | `Seller`            | Nombre, activo (copia de Identity)                                                        | Solo un vendedor activo recibe trabajo (R31)          |
+| Sales        | `Quotation`         | `SellerRef`, `UnitSnapshot`, `QuotationItem[]`, `Money`, descuento, vigencia              | Una sola unidad; aceptada no se modifica (R1, R3)     |
 | Sales        | `Reservation`       | `UnitSnapshot`, `expiresAt`                                                               | Vence a las 48 h (R5)                                 |
 | Sales        | `Sale`              | `SimulatedPayment`, `UnitSnapshot`, motivo de cancelación                                 | Requiere reserva activa y cliente (R6, R7)            |
 | Motorcycle   | `Brand`             | Nombre                                                                                    | El nombre es único                                    |
-| Motorcycle   | `MotorcycleModel`   | `Version[]` (cilindrada, precio base `Money`)                                             | Una versión pertenece a un solo modelo                |
+| Motorcycle   | `MotorcycleModel`   | `Version[]` (cilindrada, precio base `Money`, `TechnicalSpecs`)                           | Una versión pertenece a un solo modelo; medidas > 0 (R36) |
 | Motorcycle   | `MotorcycleUnit`    | `Vin` o `SerialNumber`, color, año, origen, `OwnerRef`, `version` (concurrencia)          | Una sola reserva a la vez; transiciones válidas (R12, R13) |
 | Workshop     | `ServiceOrder`      | `Diagnosis`, `WorkItem[]`, `PartUsage[]`, `Observation[]`, `QualityCheck`, `MotorcycleRef` | Máquina de estados de la orden (R15–R25)              |
 | Workshop     | `Technician`        | Nombre, activo                                                                            | Máximo 3 órdenes EN PROCESO (R19, servicio de dominio) |
@@ -776,6 +864,34 @@ stateDiagram-v2
   CANCELADA --> [*]
 ```
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "PRUEBA DE MANEJO" as PRUEBA
+  [*] --> NUEVA : OpenOpportunity
+  NUEVA --> CONTACTADA : LogActivity (contacto)
+  CONTACTADA --> CALIFICADA : MoveOpportunity
+  CALIFICADA --> PRUEBA : LogActivity (prueba de manejo)
+  NUEVA --> COTIZADA : CreateQuotation
+  CONTACTADA --> COTIZADA : CreateQuotation
+  CALIFICADA --> COTIZADA : CreateQuotation
+  PRUEBA --> COTIZADA : CreateQuotation
+  COTIZADA --> NEGOCIACIÓN : MoveOpportunity
+  COTIZADA --> GANADA : SaleConfirmed
+  NEGOCIACIÓN --> GANADA : SaleConfirmed
+  GANADA --> NEGOCIACIÓN : SaleCancelled
+  NUEVA --> PERDIDA : LoseOpportunity
+  CONTACTADA --> PERDIDA : LoseOpportunity
+  CALIFICADA --> PERDIDA : LoseOpportunity
+  PRUEBA --> PERDIDA : LoseOpportunity
+  COTIZADA --> PERDIDA : LoseOpportunity
+  NEGOCIACIÓN --> PERDIDA : LoseOpportunity
+  PERDIDA --> [*]
+```
+
+Antes de cotizar, el asesor puede mover la oportunidad entre NUEVA, CONTACTADA, CALIFICADA y PRUEBA DE
+MANEJO en cualquier sentido.
+
 ### 5.4 Estados de una orden de servicio (`ServiceOrder`)
 
 Los seis estados del PDF, más EN ESPERA DE REPUESTO y CANCELADA.
@@ -846,6 +962,11 @@ Esta numeración reemplaza a la del documento de definición (R1–R17).
 | R8  | El pago es simulado. Si se rechaza, la venta no se confirma y la reserva sigue activa hasta vencer.     |
 | R9  | La moto solo se entrega cuando Motorcycle confirmó la unidad como VENDIDA.                             |
 | R10 | Una venta confirmada no se elimina: se cancela con un motivo y solo antes de la entrega.               |
+| R31 | Toda oportunidad, cotización, reserva y venta tiene un vendedor. Es quien la crea; solo el administrador elige o reasigna a otro vendedor activo. La cotización hereda el vendedor de su oportunidad, y la reserva y la venta lo copian de la cotización. |
+| R32 | A mano, una oportunidad solo pasa a NUEVA, CONTACTADA, CALIFICADA, PRUEBA DE MANEJO o NEGOCIACIÓN. COTIZADA la pone la primera cotización, GANADA la venta confirmada y PERDIDA exige un motivo. |
+| R33 | No se pasa a NEGOCIACIÓN sin al menos una cotización; una oportunidad cotizada ya no vuelve a una etapa anterior a COTIZADA. |
+| R34 | Una cotización puede nacer de una oportunidad abierta del mismo cliente. Una oportunidad ganada o perdida no cambia, salvo que se cancele su venta: entonces vuelve a NEGOCIACIÓN. |
+| R35 | Cada actividad (llamada, WhatsApp, correo, visita, prueba de manejo o nota) lleva detalle y no puede tener fecha futura. Un contacto mueve una oportunidad NUEVA a CONTACTADA y una prueba de manejo la lleva a PRUEBA DE MANEJO. |
 
 **Motos**
 
@@ -855,6 +976,7 @@ Esta numeración reemplaza a la del documento de definición (R1–R17).
 | R12 | Una unidad de la concesionaria sigue DISPONIBLE → RESERVADA → VENDIDA → ENTREGADA sin saltos. Vuelve a DISPONIBLE solo si la reserva vence o se cancela, o si la venta se cancela. |
 | R13 | Una unidad solo puede estar reservada por un cliente a la vez (concurrencia optimista con un campo `version`).                             |
 | R14 | El propietario se asigna en la entrega o al registrar una moto externa. En el alcance base no cambia.                                       |
+| R36 | La ficha técnica pertenece a la versión; sus medidas (potencia, torque, tanque, peso, altura, velocidad) son mayores a cero. Las motos externas no tienen ficha técnica. |
 
 **Taller**
 
@@ -888,6 +1010,9 @@ Esta numeración reemplaza a la del documento de definición (R1–R17).
 
 | Duda                                              | Decisión                                                                                                   |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| ¿Qué pasa antes de cotizar?                       | El asesor abre una oportunidad y registra contactos y pruebas de manejo; la cotización la mueve a COTIZADA (R32–R35). |
+| ¿Quién es el vendedor de una venta?               | Quien abrió la oportunidad o creó la cotización; el administrador puede reasignarlo y viaja hasta la entrega (R31). |
+| ¿La ficha técnica es por unidad o por versión?    | Por versión; la de una unidad suma su VIN, color, año y precio (R36).                                      |
 | ¿Una cotización puede incluir varias motos?       | No. Una unidad, más ítems adicionales (R1).                                                                |
 | ¿Cuánto dura una cotización?                      | 7 días (R2).                                                                                               |
 | ¿Cuánto dura una reserva y quién la controla?     | 48 horas. La controla Sales, porque el PDF le asigna las reservas (R5).                                    |

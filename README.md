@@ -1,8 +1,10 @@
 # MotoFlow
 
 Plataforma de venta y servicio técnico de motocicletas (Proyecto 05, Ingeniería Web 3). Una
-aplicación web en Next.js habla con un API Gateway, detrás del cual hay seis microservicios en
-.NET 10, cada uno con su propia base de datos, que se comunican por eventos en RabbitMQ.
+aplicación web en Next.js habla con un API Gateway, detrás del cual hay seis microservicios, cada
+uno con su propia base de datos, que se comunican por eventos en RabbitMQ. Los servicios no
+comparten lenguaje: Notification está en Java 21 (Spring Boot) y el resto en .NET 10; todos hablan
+el mismo formato de mensajes (ver [Diagrama_Arquitectura.md §5.1](Diagrama_Arquitectura.md)).
 
 La definición del sistema está en [Proyecto.md](Proyecto.md), con el
 [Event Storming](Event_Storming.md), el [diagrama de arquitectura](Diagrama_Arquitectura.md) y el
@@ -11,7 +13,7 @@ La definición del sistema está en [Proyecto.md](Proyecto.md), con el
 ## Estructura
 
 ```text
-MotoFlow.slnx                 Solución con los 36 proyectos
+MotoFlow.slnx                 Solución con los proyectos .NET
 Directory.Build.props         net10.0, nullable, versión de C#
 Directory.Packages.props      Versiones de NuGet en un solo lugar
 docker-compose.yml            Base común de los contenedores (sin puertos ni datos de ejemplo)
@@ -20,7 +22,7 @@ docker-compose.prod.yml       Producción: HTTPS con Caddy, secretos obligatorio
 .env.example                  Variables de desarrollo (.env.production.example para producción)
 infra/
   caddy/Caddyfile             Proxy HTTPS de producción
-  docker/service.Dockerfile   Imagen común de los servicios (.NET 10, dos etapas, healthcheck)
+  docker/service.Dockerfile   Imagen común de los servicios .NET (dos etapas, healthcheck)
   postgres/init.sql           Crea las 6 bases y sus usuarios con las contraseñas del .env
 web/                          MotoFlow Web (Next.js 16): ver su AGENTS.md y su docs/
 gateway/MotoFlow.Gateway      API Gateway (YARP): JWT, roles por ruta, enrutamiento
@@ -35,16 +37,28 @@ services/<servicio>/
   tests/MotoFlow.<S>.Tests         Pruebas de dominio (xUnit)
 ```
 
-| Servicio     | Carpeta                 | Puerto local | Base de datos     |
-| ------------ | ----------------------- | ------------ | ----------------- |
-| Web          | `web/`                  | 3000         | —                 |
-| Gateway      | `gateway/`              | 8080         | —                 |
-| Identity     | `services/identity`     | 5101         | `identity_db`     |
-| Sales        | `services/sales`        | 5102         | `sales_db`        |
-| Motorcycle   | `services/motorcycle`   | 5103         | `motorcycle_db`   |
-| Workshop     | `services/workshop`     | 5104         | `workshop_db`     |
-| Inventory    | `services/inventory`    | 5105         | `inventory_db`    |
-| Notification | `services/notification` | 5106         | `notification_db` |
+Notification está en Java y repite las mismas capas como módulos de Maven:
+
+```text
+services/notification/
+  pom.xml          Proyecto padre (Spring Boot 4.1, Java 21)
+  domain/          Agregados y reglas, sin dependencias (ni Spring ni JPA)
+  application/     Casos de uso, puertos, plantillas y copia de los contratos que consume
+  infrastructure/  JPA (mapeo en orm.xml), JDBC para lecturas, RabbitMQ, SMTP, migraciones Flyway
+  api/             Controladores, JWT, Problem Details y arranque
+  Dockerfile       Imagen propia (Maven → JRE 21)
+```
+
+| Servicio     | Carpeta                 | Tecnología             | Puerto local | Base de datos     |
+| ------------ | ----------------------- | ---------------------- | ------------ | ----------------- |
+| Web          | `web/`                  | Next.js 16             | 3000         | —                 |
+| Gateway      | `gateway/`              | .NET 10 (YARP)         | 8080         | —                 |
+| Identity     | `services/identity`     | .NET 10                | 5101         | `identity_db`     |
+| Sales        | `services/sales`        | .NET 10                | 5102         | `sales_db`        |
+| Motorcycle   | `services/motorcycle`   | .NET 10                | 5103         | `motorcycle_db`   |
+| Workshop     | `services/workshop`     | .NET 10                | 5104         | `workshop_db`     |
+| Inventory    | `services/inventory`    | .NET 10                | 5105         | `inventory_db`    |
+| Notification | `services/notification` | Java 21 + Spring Boot  | 5106         | `notification_db` |
 
 ## Levantar todo
 
@@ -168,17 +182,27 @@ La contraseña tiene al menos 8 caracteres. Si la actual no coincide, `change-pa
 | GET    | `/api/v1/customers/{id}/history`     | Admin, Sales, Receptionist | Historial comercial                       |
 | PATCH  | `/api/v1/customers/{id}`             | Admin, Sales, Receptionist | Actualiza contacto                        |
 | POST   | `/api/v1/customers/{id}/convert`     | Admin, Sales               | Convierte prospecto en cliente            |
-| GET    | `/api/v1/quotations`                 | Admin, Sales               | Lista (`status`, `customerId`, `search`)  |
-| POST   | `/api/v1/quotations`                 | Admin, Sales               | Crea cotización (`unitId`, `items`, `discount`) |
+| GET    | `/api/v1/opportunities`              | Admin, Sales               | Lista (`stage`, `sellerId`, `customerId`, `open=true`, `search`) |
+| GET    | `/api/v1/opportunities/pipeline`     | Admin, Sales               | Cantidad y presupuesto por etapa (`sellerId`) |
+| POST   | `/api/v1/opportunities`              | Admin, Sales               | Abre oportunidad (`customerId`, `source`, `interest`, `budget`, `paymentPreference`, `sellerId` solo Admin) |
+| GET    | `/api/v1/opportunities/{id}`         | Admin, Sales               | Detalle con actividades y cotizaciones    |
+| PATCH  | `/api/v1/opportunities/{id}`         | Admin, Sales               | Actualiza canal, interés, presupuesto y forma de pago |
+| POST   | `/api/v1/opportunities/{id}/stage`   | Admin, Sales               | Cambia de etapa (`stage`)                 |
+| POST   | `/api/v1/opportunities/{id}/activities` | Admin, Sales            | Registra actividad (`type`, `notes`, `occurredAt`) |
+| POST   | `/api/v1/opportunities/{id}/reassign` | Admin                     | Reasigna el vendedor (`sellerId`)         |
+| POST   | `/api/v1/opportunities/{id}/lose`    | Admin, Sales               | La marca perdida (`reason`)               |
+| GET    | `/api/v1/sellers`                    | Admin, Sales               | Vendedores con sus resultados del mes (`includeInactive`) |
+| GET    | `/api/v1/quotations`                 | Admin, Sales               | Lista (`status`, `customerId`, `sellerId`, `opportunityId`, `search`) |
+| POST   | `/api/v1/quotations`                 | Admin, Sales               | Crea cotización (`unitId`, `items`, `discount`, `opportunityId`, `sellerId` solo Admin) |
 | GET    | `/api/v1/quotations/{id}`            | Admin, Sales               | Detalle con ítems                         |
 | POST   | `/api/v1/quotations/{id}/send`       | Admin, Sales               | La envía al cliente                       |
 | POST   | `/api/v1/quotations/{id}/accept`     | Admin, Sales               | La acepta y reserva la unidad             |
 | POST   | `/api/v1/quotations/{id}/reject`     | Admin, Sales               | La rechaza                                |
-| GET    | `/api/v1/reservations`               | Admin, Sales               | Lista (`status`, `customerId`)            |
+| GET    | `/api/v1/reservations`               | Admin, Sales               | Lista (`status`, `customerId`, `sellerId`) |
 | GET    | `/api/v1/reservations/{id}`          | Admin, Sales               | Detalle (estado `pending` → `active`)     |
 | POST   | `/api/v1/reservations/{id}/cancel`   | Admin, Sales               | Cancela y libera la unidad                |
-| GET    | `/api/v1/sales`                      | Admin, Sales               | Lista (`status`, `customerId`, `search`)  |
-| GET    | `/api/v1/sales/summary`              | Admin, Sales               | Ventas del mes, entregas, reservas activas |
+| GET    | `/api/v1/sales`                      | Admin, Sales               | Lista (`status`, `customerId`, `sellerId`, `search`) |
+| GET    | `/api/v1/sales/summary`              | Admin, Sales               | Ventas del mes, entregas, reservas activas, oportunidades abiertas (`sellerId`) |
 | POST   | `/api/v1/sales`                      | Admin, Sales               | Confirma la venta con pago simulado       |
 | GET    | `/api/v1/sales/{id}`                 | Admin, Sales               | Detalle                                   |
 | POST   | `/api/v1/sales/{id}/deliver`         | Admin, Sales               | Registra la entrega                       |
@@ -186,6 +210,22 @@ La contraseña tiene al menos 8 caracteres. Si la actual no coincide, `change-pa
 
 Pago simulado (`paymentMethod`): `cash`, `transfer` (exige `paymentReference`) o `card` (los 4
 últimos dígitos; `0000` se rechaza para probar el error).
+
+**Vendedor.** Cotizaciones, reservas y ventas devuelven `seller: { id, name }` y `opportunityId`. El
+vendedor es quien abre la oportunidad o crea la cotización; solo el administrador puede elegir otro
+(`sellerId`). Una cotización creada desde una oportunidad hereda su vendedor, y la reserva y la
+venta lo copian de la cotización.
+
+**Oportunidades.** Etapas (`stage`): `new`, `contacted`, `qualified`, `test_drive`, `quoted`,
+`negotiation`, `won`, `lost`. A mano solo se elige `new`, `contacted`, `qualified`, `test_drive` y
+`negotiation` (esta última exige una cotización); `quoted` la pone la primera cotización, `won` la
+venta confirmada y `lost` el endpoint `lose`. Canales (`source`): `walk_in`, `phone`, `whatsapp`,
+`social_media`, `website`, `referral`, `event`, `other`. Forma de pago (`paymentPreference`):
+`undecided`, `cash`, `financing`. Actividades (`type`): `call`, `whatsapp`, `email`, `visit`,
+`test_drive`, `note`. Errores propios: `opportunity.closed`, `opportunity.stage_not_manual`,
+`opportunity.quotation_required`, `opportunity.already_quoted`, `opportunity.activity_in_future`,
+`opportunity.lost_reason_required`, `quotation.opportunity_invalid`, `seller.assign_forbidden`,
+`seller.not_found`, `seller.inactive`.
 
 ### Motorcycle
 
@@ -196,9 +236,14 @@ Pago simulado (`paymentMethod`): `cash`, `transfer` (exige `paymentReference`) o
 | GET    | `/api/v1/models`                           | Todos                 | Modelos con versiones (`brandId`)     |
 | POST   | `/api/v1/models`                           | Admin                 | Crea modelo                           |
 | POST   | `/api/v1/models/{id}/versions`             | Admin                 | Agrega versión                        |
+| PUT    | `/api/v1/models/{id}/versions/{versionId}/specs` | Admin           | Guarda la ficha técnica de la versión |
+| GET    | `/api/v1/models/{id}/versions/{versionId}/datasheet` | Todos       | Ficha técnica de la versión (JSON)    |
+| GET    | `/api/v1/models/{id}/versions/{versionId}/datasheet.pdf` | Todos   | Ficha técnica de la versión en PDF    |
 | GET    | `/api/v1/motorcycles`                      | Todos                 | Unidades (`status`, `origin`, `versionId`, `ownerId`, `search`) |
 | GET    | `/api/v1/motorcycles/availability`         | Todos                 | Disponibles por versión               |
 | GET    | `/api/v1/motorcycles/{id}`                 | Todos                 | Detalle                               |
+| GET    | `/api/v1/motorcycles/{id}/datasheet`       | Todos                 | Ficha técnica de la unidad (JSON)     |
+| GET    | `/api/v1/motorcycles/{id}/datasheet.pdf`   | Todos                 | Ficha técnica de la unidad en PDF (`motorcycle.datasheet_unavailable` si es externa) |
 | GET    | `/api/v1/motorcycles/by-identifier/{vin}`  | Todos                 | Busca por VIN o número de serie       |
 | POST   | `/api/v1/motorcycles`                      | Admin                 | Registra unidad de la concesionaria   |
 | POST   | `/api/v1/motorcycles/external`             | Admin, Receptionist   | Registra moto externa con propietario |
@@ -260,21 +305,49 @@ Pago simulado (`paymentMethod`): `cash`, `transfer` (exige `paymentReference`) o
 ## Pruebas
 
 ```bash
-dotnet test MotoFlow.slnx
+dotnet test MotoFlow.slnx                       # servicios .NET
+mvn -f services/notification/pom.xml test       # Notification (Java 21 y Maven)
 ```
 
 Con el sistema levantado hay dos pruebas de punta a punta:
 
-- `python tests/e2e/flujo_demo.py` recorre el escenario de demo contra el Gateway (41 verificaciones:
+- `python tests/e2e/flujo_demo.py` recorre el escenario de demo contra el Gateway (56 verificaciones:
   sagas, compensaciones, permisos, contraseñas, historial y correos).
 - `cd tests/e2e && npm install && npm run ui` hace lo mismo en un navegador real usando el Chrome
-  instalado (20 verificaciones: los cinco roles completan sus formularios, más la vista de celular).
+  instalado (27 verificaciones: los cinco roles completan sus formularios, más la vista de celular).
   Deja capturas en `tests/e2e/capturas/`.
 
 Las dos corren contra el entorno de desarrollo, que es el que tiene los usuarios de ejemplo. Cada
 corrida registra su propia unidad, así que se pueden repetir sin reiniciar los datos.
 
 El frontend tiene sus propias pruebas: `cd web && npm test`.
+
+### Datos de prueba
+
+Para probar a mano con un escenario completo (no solo lo que crean los seeders), sobre una base
+recién creada:
+
+```bash
+docker compose down -v && docker compose up -d
+python tests/datos/cargar_datos.py
+```
+
+Todo entra por el Gateway con el rol de cada paso, así que los datos cumplen las reglas de negocio y
+las sagas se completan entre servicios. Corre una sola vez: si ya encuentra sus clientes, no hace
+nada. Deja:
+
+- Un segundo vendedor, `asesor2@motoflow.local` (Diego Salazar Rivas, misma contraseña de demo).
+- Catálogo con 10 versiones (se suman Bajaj, Suzuki, FZ-S, Navi y Ninja 400 KRT, con ficha
+  técnica) y 35 unidades, algunas de 2025 con precio rebajado.
+- 17 clientes (2 empresas con NIT) y 6 prospectos, uno convertido a cliente durante la carga.
+- 23 oportunidades en todas las etapas: 9 ganadas (7 entregadas y 2 listas para entrega), una
+  reserva activa, una reserva cancelada, una venta cancelada, cotizaciones en borrador, enviadas y
+  rechazadas, y pérdidas con motivo.
+- 9 motos externas y 12 órdenes de taller en todos los estados, con 3 en el historial de
+  mantenimiento, un rechazo de control de calidad y una orden esperando un repuesto agotado
+  (`LLA-TRA-17`).
+
+Todas las fechas quedan en el día de la carga: la API no permite fechar operaciones en el pasado.
 
 Cubren las reglas de negocio de cada dominio: transiciones de la unidad y de la orden, totales y
 descuentos de la cotización, vencimiento de reservas, reservas de repuestos todo-o-nada, límite de
