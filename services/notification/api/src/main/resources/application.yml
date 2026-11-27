@@ -1,0 +1,62 @@
+# Notification Service. Las variables de entorno usan los mismos nombres que los servicios .NET
+# (Seccion__Clave), así docker-compose.yml las comparte con el resto. Los valores por defecto son
+# para correrlo fuera de Docker; en Docker los pone compose.
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: notification-service
+  main:
+    banner-mode: off
+  datasource:
+    url: ${Database__Url:jdbc:postgresql://localhost:5432/notification_db}
+    username: ${Database__Username:notification_user}
+    password: ${Database__Password:notification_pass}
+  jpa:
+    open-in-view: false
+    mapping-resources:
+      - META-INF/orm.xml
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # La base puede venir de la versión .NET: se toma como punto de partida y V1 no pisa nada.
+    baseline-on-migrate: true
+    baseline-version: 0
+  rabbitmq:
+    host: ${RabbitMq__Host:localhost}
+    virtual-host: ${RabbitMq__VirtualHost:/}
+    username: ${RabbitMq__Username:guest}
+    password: ${RabbitMq__Password:guest}
+
+motoflow:
+  jwt:
+    authority: ${Jwt__Authority:http://localhost:5101}
+    issuer: ${Jwt__Issuer:motoflow-identity}
+    audience: ${Jwt__Audience:motoflow-api}
+  smtp:
+    host: ${Smtp__Host:localhost}
+    port: ${Smtp__Port:1025}
+    username: ${Smtp__Username:}
+    password: ${Smtp__Password:}
+    enable-ssl: ${Smtp__EnableSsl:false}
+    from: ${Smtp__From:no-reply@motoflow.local}
+  notifications:
+    dispatch-seconds: ${Notifications__DispatchSeconds:5}
+
+springdoc:
+  api-docs:
+    enabled: ${OpenApi__Enabled:false}
+    path: /openapi/v1.json
+  swagger-ui:
+    enabled: ${OpenApi__Enabled:false}
+
+logging:
+  pattern:
+    console: "%d{'yyyy-MM-dd HH:mm:ss',UTC} %-5level [%X{correlationId:-}] %logger{36} - %msg%n"
+  level:
+    root: INFO
+    org.hibernate: WARN
+    org.springframework.amqp: WARN
+    org.flywaydb: INFO

@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\MotoFlow.Notifications.Application\MotoFlow.Notifications.Application.csproj" />
-    <ProjectReference Include="..\..\..\..\shared\MotoFlow.BuildingBlocks.Infrastructure\MotoFlow.BuildingBlocks.Infrastructure.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
-  </ItemGroup>
-</Project>

@@ -29,6 +29,27 @@ jobs:
       - run: dotnet build MotoFlow.slnx --configuration Release
       - run: dotnet test MotoFlow.slnx --configuration Release --no-build
 
+  notification:
+    name: Notification (Java)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/notification
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: services/notification/**/pom.xml
+
+      - run: mvn -B test
+
   frontend:
     name: Frontend (Next.js)
     runs-on: ubuntu-24.04

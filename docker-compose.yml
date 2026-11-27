@@ -133,16 +133,16 @@ services:
       <<: *service-env
       ConnectionStrings__Default: Host=postgres;Database=inventory_db;Username=inventory_user;Password=${INVENTORY_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
 
+  # Java 21 + Spring Boot: tiene su propio Dockerfile y usa JDBC en lugar de la cadena de Npgsql.
   notification-service:
     <<: *service
     build:
-      <<: *service-build
-      args:
-        PROJECT: services/notification/src/MotoFlow.Notifications.Api/MotoFlow.Notifications.Api.csproj
-        ASSEMBLY: MotoFlow.Notifications.Api
+      context: services/notification
     environment:
       <<: *service-env
-      ConnectionStrings__Default: Host=postgres;Database=notification_db;Username=notification_user;Password=${NOTIFICATION_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+      Database__Url: jdbc:postgresql://postgres:5432/notification_db?gssEncMode=disable
+      Database__Username: notification_user
+      Database__Password: ${NOTIFICATION_DB_PASSWORD:?falta en el archivo .env}
 
   gateway:
     build:

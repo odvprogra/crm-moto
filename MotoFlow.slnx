@@ -44,11 +44,4 @@
     <Project Path="services/inventory/src/MotoFlow.Inventory.Infrastructure/MotoFlow.Inventory.Infrastructure.csproj" />
     <Project Path="services/inventory/tests/MotoFlow.Inventory.Tests/MotoFlow.Inventory.Tests.csproj" />
   </Folder>
-  <Folder Name="/services/notification/">
-    <Project Path="services/notification/src/MotoFlow.Notifications.Api/MotoFlow.Notifications.Api.csproj" />
-    <Project Path="services/notification/src/MotoFlow.Notifications.Application/MotoFlow.Notifications.Application.csproj" />
-    <Project Path="services/notification/src/MotoFlow.Notifications.Domain/MotoFlow.Notifications.Domain.csproj" />
-    <Project Path="services/notification/src/MotoFlow.Notifications.Infrastructure/MotoFlow.Notifications.Infrastructure.csproj" />
-    <Project Path="services/notification/tests/MotoFlow.Notifications.Tests/MotoFlow.Notifications.Tests.csproj" />
-  </Folder>
 </Solution>

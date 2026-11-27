@@ -13,3 +13,6 @@ TestResults/
 backups/
 node_modules/
 .next/
+
+# Java (Maven)
+**/target/

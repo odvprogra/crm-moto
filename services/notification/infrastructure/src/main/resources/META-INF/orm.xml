@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Mapeo JPA en XML para que las clases del dominio no lleven anotaciones de JPA
+  (regla 2: el dominio no depende de nada externo). Se accede por campo, igual que EF Core.
+-->
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence/orm https://jakarta.ee/xml/ns/persistence/orm/orm_3_1.xsd"
+                 version="3.1">
+
+  <access>FIELD</access>
+
+  <mapped-superclass class="com.motoflow.notification.domain.Entity">
+    <attributes>
+      <id name="id"/>
+    </attributes>
+  </mapped-superclass>
+
+  <mapped-superclass class="com.motoflow.notification.domain.AggregateRoot">
+    <attributes>
+      <transient name="domainEvents"/>
+    </attributes>
+  </mapped-superclass>
+
+  <entity class="com.motoflow.notification.domain.Contact">
+    <table name="contacts_ref"/>
+    <attributes>
+      <basic name="fullName"><column name="full_name" length="120" nullable="false"/></basic>
+      <basic name="email"><column name="email" length="160"/></basic>
+      <basic name="phone"><column name="phone" length="20" nullable="false"/></basic>
+      <basic name="updatedAt"><column name="updated_at" nullable="false"/></basic>
+    </attributes>
+  </entity>
+
+  <entity class="com.motoflow.notification.domain.Notification">
+    <table name="notifications"/>
+    <attributes>
+      <basic name="channel">
+        <column name="channel" length="20" nullable="false"/>
+        <convert converter="com.motoflow.notification.infrastructure.persistence.Converters$ChannelConverter"/>
+      </basic>
+      <basic name="recipientCustomerId"><column name="recipient_customer_id"/></basic>
+      <basic name="recipientName"><column name="recipient_name" length="120"/></basic>
+      <basic name="recipientEmail"><column name="recipient_email" length="160"/></basic>
+      <basic name="targetUserId"><column name="target_user_id"/></basic>
+      <basic name="targetRole"><column name="target_role" length="30"/></basic>
+      <basic name="subject"><column name="subject" length="200" nullable="false"/></basic>
+      <basic name="body"><column name="body" length="4000" nullable="false"/></basic>
+      <basic name="eventType"><column name="event_type" length="60" nullable="false"/></basic>
+      <basic name="sourceEventId"><column name="source_event_id" nullable="false"/></basic>
+      <basic name="status">
+        <column name="status" length="20" nullable="false"/>
+        <convert converter="com.motoflow.notification.infrastructure.persistence.Converters$StatusConverter"/>
+      </basic>
+      <basic name="attempts"><column name="attempts" nullable="false"/></basic>
+      <basic name="lastError"><column name="last_error" length="500"/></basic>
+      <basic name="createdAt"><column name="created_at" nullable="false"/></basic>
+      <basic name="sentAt"><column name="sent_at"/></basic>
+      <basic name="readAt"><column name="read_at"/></basic>
+    </attributes>
+  </entity>
+
+  <entity class="com.motoflow.notification.domain.NotificationRead">
+    <table name="notification_reads"/>
+    <attributes>
+      <basic name="notificationId"><column name="notification_id" nullable="false"/></basic>
+      <basic name="userId"><column name="user_id" nullable="false"/></basic>
+      <basic name="readAt"><column name="read_at" nullable="false"/></basic>
+    </attributes>
+  </entity>
+</entity-mappings>
