@@ -99,8 +99,25 @@ try {
   await sales.waitForURL(/\/clientes\/[0-9a-f-]+$/);
   check('Alta de cliente por formulario', await seen(sales.getByRole('heading', { name: 'Lucía Rocha' })));
 
-  await sales.getByRole('link', { name: 'Cotizar moto' }).click();
-  await sales.waitForURL(/cotizaciones\/nueva/);
+  await sales.getByRole('link', { name: 'Nueva oportunidad' }).click();
+  await sales.waitForURL(/oportunidades\/nueva/);
+  await sales.getByLabel('¿Cómo llegó?').selectOption('walk_in');
+  await sales.getByLabel('Moto de interés').fill('Una moto para ir al trabajo');
+  await sales.getByLabel('Presupuesto (Bs)').fill('60000');
+  await sales.getByRole('button', { name: 'Abrir oportunidad' }).click();
+  await sales.waitForURL(/oportunidades\/[0-9a-f-]+$/);
+  check('El asesor abre una oportunidad y queda como vendedor',
+    await seen(sales.getByRole('main').getByText('Ana Rojas')) && await seen(sales.getByRole('main').getByText('Nueva', { exact: true })));
+  await sales.getByLabel('Tipo de actividad').selectOption('test_drive');
+  await sales.getByLabel('Detalle').fill('Probó la moto en el circuito');
+  await sales.getByRole('button', { name: 'Registrar', exact: true }).click();
+  check('La prueba de manejo queda en la bitácora y mueve la etapa',
+    await seen(sales.getByText('Probó la moto en el circuito')) &&
+      await seen(sales.locator('[aria-current="step"]', { hasText: 'Prueba de manejo' })));
+  await sales.screenshot({ path: `${SHOTS}08-oportunidad.png`, fullPage: true });
+
+  await sales.getByRole('link', { name: 'Cotizar', exact: true }).click();
+  await sales.waitForURL(/cotizaciones\/nueva\?oportunidad=/);
   await pick(sales.getByLabel('Unidad disponible'), unitColor);
   await sales.getByLabel('Accesorio 1').fill('Casco certificado');
   await sales.getByLabel('Precio (Bs)').first().fill('800');
@@ -109,6 +126,8 @@ try {
   await sales.getByRole('button', { name: 'Crear cotización' }).click();
   await sales.waitForURL(/cotizaciones\/[0-9a-f-]+$/);
   check('Cotización creada con accesorio y descuento', await seen(sales.getByText('Casco certificado')));
+  check('La cotización muestra el vendedor y su oportunidad',
+    await seen(sales.getByRole('main').getByText('Ana Rojas')) && await seen(sales.getByRole('link', { name: 'Ver oportunidad' })));
   await sales.screenshot({ path: `${SHOTS}02-cotizacion.png`, fullPage: true });
 
   await sales.getByRole('button', { name: 'Enviar al cliente' }).click();
@@ -134,6 +153,17 @@ try {
   await sales.getByText('Entregada', { exact: true }).first().waitFor();
   await until(sales, saleUrl, () => seen(sales.getByText('Propietario registrado'), 1500),
     'Motorcycle asigna el propietario');
+  check('La venta conserva al vendedor', await seen(sales.getByRole('main').getByText('Ana Rojas')));
+  const datasheetHref = await sales.getByRole('link', { name: 'Descargar ficha técnica (PDF)' }).getAttribute('href');
+  const datasheet = await sales.request.get(WEB + datasheetHref);
+  const pdfBytes = await datasheet.body();
+  check('La ficha técnica se descarga en PDF desde la venta',
+    datasheet.ok() && datasheet.headers()['content-type'].startsWith('application/pdf') &&
+      pdfBytes.subarray(0, 4).toString() === '%PDF', `${pdfBytes.length} bytes`);
+  await sales.goto(`${WEB}/ventas/oportunidades?etapa=won`);
+  check('La oportunidad figura como ganada', await seen(sales.getByText('Una moto para ir al trabajo')));
+  await sales.goto(`${WEB}/ventas/vendedores`);
+  check('Resultados del mes por vendedor', await seen(sales.getByRole('row', { name: /Ana Rojas/ })));
 
   const reception = await as('recepcion');
   await until(reception, `${WEB}/taller/nueva?buscar=${encodeURIComponent('Lucía')}`,
@@ -184,7 +214,7 @@ try {
   await reception.goto(orderUrl);
   check('Recepción entrega la moto (ENTREGADA)', await seen(reception.getByText('Entregada').first()));
 
-  await reception.getByRole('link', { name: /Kawasaki|Honda|KTM|Yamaha/ }).first().click();
+  await reception.locator('a[href*="/taller/historial?identificador="]').first().click();
   await reception.waitForURL(/historial/);
   check('El historial por VIN muestra el servicio', await seen(reception.getByText('Primer mantenimiento')));
   await reception.screenshot({ path: `${SHOTS}04-historial.png`, fullPage: true });

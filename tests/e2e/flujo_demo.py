@@ -28,6 +28,13 @@ def call(method, path, token=None, body=None, expect=None, base=GATEWAY):
     return status, payload
 
 
+def fetch_raw(path, token):
+    request = urllib.request.Request(GATEWAY + path)
+    request.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.status, response.headers.get("Content-Type", ""), response.read()
+
+
 def check(name, condition, detail=""):
     results.append((name, condition))
     print(("OK   " if condition else "FAIL ") + name + (f"  ({detail})" if detail else ""))
@@ -53,7 +60,7 @@ def login(email):
 
 
 admin, _ = login("admin@motoflow.local")
-sales, _ = login("asesor@motoflow.local")
+sales, sales_user = login("asesor@motoflow.local")
 reception, _ = login("recepcion@motoflow.local")
 technician, technician_user = login("tecnico@motoflow.local")
 manager, _ = login("jefe@motoflow.local")
@@ -105,10 +112,42 @@ check("Validación → 400 validation_failed con errores por campo", status == 4
 doc = str(int(time.time()))[-8:]
 _, customer = call("POST", "/api/v1/customers", sales, {
     "fullName": "Carlos Méndez", "documentId": doc, "phone": "76543210", "email": "carlos@example.com", "interest": "Ninja 400"}, expect=201)
+_, opportunity = call("POST", "/api/v1/opportunities", sales, {
+    "customerId": customer["id"], "source": "whatsapp", "interest": unit["description"],
+    "budget": 60000, "paymentPreference": "cash"}, expect=201)
+check("Oportunidad abierta en NUEVA con el asesor como vendedor",
+      opportunity["stage"] == "new" and opportunity["seller"]["id"] == sales_user["id"], opportunity["number"])
+_, opportunity = call("POST", f'/api/v1/opportunities/{opportunity["id"]}/activities', sales,
+                      {"type": "call", "notes": "Pidió precio y colores"}, expect=200)
+check("Registrar una llamada pasa la oportunidad a CONTACTADA", opportunity["stage"] == "contacted")
+_, opportunity = call("POST", f'/api/v1/opportunities/{opportunity["id"]}/activities', sales,
+                      {"type": "test_drive", "notes": "Probó la moto en el circuito"}, expect=200)
+check("Registrar la prueba de manejo la pasa a PRUEBA DE MANEJO",
+      opportunity["stage"] == "test_drive" and len(opportunity["activities"]) == 2)
+status, problem = call("POST", f'/api/v1/opportunities/{opportunity["id"]}/stage', sales, {"stage": "negotiation"})
+check("No se negocia sin cotización (422 opportunity.quotation_required)",
+      status == 422 and problem["code"] == "opportunity.quotation_required")
+status, problem = call("POST", f'/api/v1/opportunities/{opportunity["id"]}/reassign', sales, {"sellerId": sales_user["id"]})
+check("Solo el administrador reasigna el vendedor (403)", status == 403)
+_, sellers = call("GET", "/api/v1/sellers", admin, expect=200)
+check("Sales conoce a los vendedores (rol Sales)", any(s["id"] == sales_user["id"] for s in sellers), f"{len(sellers)} vendedores")
+
+_, datasheet = call("GET", f'/api/v1/motorcycles/{unit["id"]}/datasheet', sales, expect=200)
+check("Ficha técnica de la unidad con su VIN y la versión", datasheet["vin"] == unit["vin"], datasheet["title"])
+status, content_type, pdf = fetch_raw(f'/api/v1/motorcycles/{unit["id"]}/datasheet.pdf', sales)
+check("Ficha técnica en PDF por el Gateway", status == 200 and content_type.startswith("application/pdf") and pdf[:4] == b"%PDF",
+      f"{len(pdf)} bytes")
+
 _, quotation = call("POST", "/api/v1/quotations", sales, {
-    "customerId": customer["id"], "unitId": unit["id"],
+    "customerId": customer["id"], "unitId": unit["id"], "opportunityId": opportunity["id"],
     "items": [{"description": "Casco certificado", "quantity": 1, "unitPrice": 800}],
     "discount": {"type": "percentage", "value": 5}}, expect=201)
+check("La cotización hereda el vendedor de la oportunidad",
+      quotation["seller"]["id"] == sales_user["id"] and quotation["opportunityId"] == opportunity["id"])
+_, opportunity = call("GET", f'/api/v1/opportunities/{opportunity["id"]}', sales, expect=200)
+check("Crear la cotización pasa la oportunidad a COTIZADA", opportunity["stage"] == "quoted" and len(opportunity["quotations"]) == 1)
+_, opportunity = call("POST", f'/api/v1/opportunities/{opportunity["id"]}/stage', sales, {"stage": "negotiation"}, expect=200)
+check("Con cotización ya se puede negociar", opportunity["stage"] == "negotiation")
 expected_total = round((unit["price"] + 800) * 0.95, 2)
 check("Cotización con ítem y descuento calculada en Sales", abs(quotation["total"] - expected_total) < 0.01,
       f'{quotation["number"]} total {quotation["total"]}')
@@ -128,6 +167,12 @@ status, problem = call("POST", "/api/v1/sales", sales, {"reservationId": reserva
 check("Pago con tarjeta 0000 rechazado (422 sale.payment_rejected)", status == 422 and problem["code"] == "sale.payment_rejected")
 
 _, sale = call("POST", "/api/v1/sales", sales, {"reservationId": reservation_id, "paymentMethod": "card", "paymentReference": "4242"}, expect=201)
+check("El vendedor sigue en la reserva y en la venta",
+      reservation["seller"]["id"] == sales_user["id"] and sale["seller"]["id"] == sales_user["id"], sale["seller"]["name"])
+_, opportunity = call("GET", f'/api/v1/opportunities/{opportunity["id"]}', sales, expect=200)
+check("Confirmar la venta gana la oportunidad", opportunity["stage"] == "won" and opportunity["saleId"] == sale["id"])
+_, mine = call("GET", f'/api/v1/sales?sellerId={sales_user["id"]}', sales, expect=200)
+check("Las ventas se filtran por vendedor", any(s["id"] == sale["id"] for s in mine["items"]))
 wait_for("Saga: Motorcycle marca VENDIDA y la venta queda ready_for_delivery",
          lambda: call("GET", f'/api/v1/sales/{sale["id"]}', sales)[1], lambda s: s["status"] == "ready_for_delivery")
 
@@ -207,6 +252,9 @@ check("Resumen del taller", len(workshop["recentOrders"]) >= 1, f'activas {works
 inbox = wait_for("Aviso interno al técnico asignado",
                  lambda: call("GET", "/api/v1/notifications", technician)[1],
                  lambda page: any(n["eventType"] == "TechnicianAssigned" for n in page["items"]))
+wait_for("Aviso interno al vendedor cuando la reserva queda activa",
+         lambda: call("GET", "/api/v1/notifications", sales)[1],
+         lambda page: any(n["eventType"] == "ReservationActivated" for n in page["items"]))
 wait_for("Aviso interno al jefe por repuesto sin stock",
          lambda: call("GET", "/api/v1/notifications", manager)[1],
          lambda page: any(n["eventType"] == "PartReservationPending" for n in page["items"]))
