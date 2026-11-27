@@ -166,7 +166,7 @@ public sealed class ResetUserPasswordHandler(IUserRepository users, IPasswordHas
     public async Task Handle(ResetUserPasswordCommand command, CancellationToken cancellationToken)
     {
         var user = await users.GetAsync(command.UserId, cancellationToken) ?? throw UserErrors.NotFound();
-        user.ChangePassword(hasher.Hash(command.NewPassword));
+        user.ResetPassword(hasher.Hash(command.NewPassword));
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }
@@ -174,6 +174,8 @@ public sealed class ResetUserPasswordHandler(IUserRepository users, IPasswordHas
 public sealed record ListUsersQuery(PageRequest Page, string? Search) : IRequest<PagedList<UserDto>>;
 
 public sealed record GetUserQuery(Guid UserId) : IRequest<UserDto?>;
+
+public sealed record GetSessionStateQuery(Guid UserId) : IRequest<SessionStateDto?>;
 
 public static class UserErrors
 {

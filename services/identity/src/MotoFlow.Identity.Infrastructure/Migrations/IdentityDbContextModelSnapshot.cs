@@ -282,6 +282,10 @@ namespace MotoFlow.Identity.Infrastructure.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("roles");
 
+                    b.Property<int>("TokenVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("token_version");
+
                     b.HasKey("Id")
                         .HasName("pk_users");
 

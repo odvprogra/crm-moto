@@ -11,9 +11,14 @@ export function login(email: string, password: string, clientAddress?: string) {
   });
 }
 
-export function changePassword(currentPassword: string, newPassword: string) {
+export function changePassword(
+  currentPassword: string,
+  newPassword: string,
+  clientAddress?: string,
+) {
   return apiFetch<LoginResponse['user']>('/api/v1/auth/change-password', {
     method: 'POST',
     body: JSON.stringify({ currentPassword, newPassword }),
+    headers: clientAddress ? { 'X-Forwarded-For': clientAddress } : undefined,
   });
 }

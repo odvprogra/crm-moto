@@ -55,6 +55,7 @@ public sealed class User : AggregateRoot
     public string PasswordHash { get; private set; } = string.Empty;
     public List<string> Roles { get; private set; } = [];
     public bool IsActive { get; private set; }
+    public int TokenVersion { get; private set; } = 1;
     public DateTime CreatedAt { get; private set; }
     public DateTime? LastLoginAt { get; private set; }
 
@@ -67,6 +68,7 @@ public sealed class User : AggregateRoot
             PasswordHash = Guard.Required(passwordHash, "user.password_required", "La contraseña es obligatoria."),
             Roles = ValidRoles(roles),
             IsActive = true,
+            TokenVersion = 1,
             CreatedAt = now,
         };
         user.Raise(new UserRegisteredDomainEvent(user.Id, user.FullName, user.Email.Value, user.Roles));
@@ -77,6 +79,7 @@ public sealed class User : AggregateRoot
     {
         EnsureActive();
         Roles = ValidRoles(roles);
+        TokenVersion++;
         Raise(new UserRolesChangedDomainEvent(Id, FullName, Roles));
     }
 
@@ -84,6 +87,7 @@ public sealed class User : AggregateRoot
     {
         EnsureActive();
         IsActive = false;
+        TokenVersion++;
         Raise(new UserDeactivatedDomainEvent(Id));
     }
 
@@ -92,6 +96,12 @@ public sealed class User : AggregateRoot
         EnsureActive();
         PasswordHash = Guard.Required(passwordHash, "user.password_required", "La contraseña es obligatoria.");
         Raise(new UserPasswordChangedDomainEvent(Id));
+    }
+
+    public void ResetPassword(string passwordHash)
+    {
+        ChangePassword(passwordHash);
+        TokenVersion++;
     }
 
     public void RecordLogin(DateTime now)

@@ -1,10 +1,15 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 var configuration = builder.Configuration;
+var authority = (configuration["Jwt:Authority"] ?? "http://localhost:5101").TrimEnd('/');
 
 builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(options =>
@@ -14,12 +19,26 @@ builder.Logging.AddSimpleConsole(options =>
     options.UseUtcTimestamp = true;
 });
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.ForwardLimit = 2;
+});
+
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("identity-session", client =>
+{
+    client.BaseAddress = new Uri(authority);
+    client.Timeout = TimeSpan.FromSeconds(2);
+});
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        var authority = configuration["Jwt:Authority"] ?? "http://localhost:5101";
-        options.MetadataAddress = $"{authority.TrimEnd('/')}/.well-known/openid-configuration";
+        options.MetadataAddress = $"{authority}/.well-known/openid-configuration";
         options.RequireHttpsMetadata = false;
         options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
@@ -29,6 +48,27 @@ builder.Services
             NameClaimType = "name",
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(1),
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var sub = context.Principal?.FindFirst("sub")?.Value;
+                if (!Guid.TryParse(sub, out var userId))
+                {
+                    context.Fail("Token sin identificador de usuario.");
+                    return;
+                }
+
+                var tokenVersion = int.TryParse(context.Principal?.FindFirst("ver")?.Value, out var parsed) ? parsed : 1;
+                var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
+                var httpFactory = context.HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+                var state = await ResolveSessionStateAsync(cache, httpFactory, userId, tokenVersion, context.HttpContext.RequestAborted);
+                if (state is null || !state.IsActive || tokenVersion < state.TokenVersion)
+                {
+                    context.Fail("Tu sesión fue revocada. Vuelve a iniciar sesión.");
+                }
+            },
         };
     });
 
@@ -47,6 +87,9 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
         ClientAddress(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = loginPermitLimit, Window = loginWindow, QueueLimit = 0 }));
+    options.AddPolicy("change-password", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst("sub")?.Value ?? ClientAddress(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = loginPermitLimit, Window = loginWindow, QueueLimit = 0 }));
     options.OnRejected = (context, _) =>
     {
@@ -80,6 +123,7 @@ builder.Services.AddReverseProxy().LoadFromConfig(configuration.GetSection("Reve
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -89,8 +133,44 @@ app.MapReverseProxy();
 
 await app.RunAsync();
 
-static string ClientAddress(HttpContext context)
+static string ClientAddress(HttpContext context) =>
+    context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+static async Task<SessionState?> ResolveSessionStateAsync(
+    IMemoryCache cache,
+    IHttpClientFactory httpFactory,
+    Guid userId,
+    int tokenVersion,
+    CancellationToken cancellationToken)
 {
-    var forwarded = context.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim();
-    return forwarded.Length > 0 ? forwarded : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    var key = $"session-state:{userId}";
+    if (cache.TryGetValue(key, out SessionState? cached) && cached is not null && cached.IsActive && tokenVersion <= cached.TokenVersion)
+    {
+        return cached;
+    }
+
+    try
+    {
+        var client = httpFactory.CreateClient("identity-session");
+        using var response = await client.GetAsync($"/.well-known/session-state/{userId}", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        var state = await response.Content.ReadFromJsonAsync<SessionState>(cancellationToken);
+        if (state is not null)
+        {
+            cache.Set(key, state, TimeSpan.FromSeconds(1));
+        }
+
+        return state;
+    }
+    catch
+    {
+        return cached;
+    }
 }
+
+internal sealed record SessionState(bool IsActive, int TokenVersion);

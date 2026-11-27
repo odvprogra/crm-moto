@@ -21,7 +21,8 @@ internal sealed class UserRow
 
 internal sealed class UserQueries(IDbConnectionFactory connections) :
     IRequestHandler<ListUsersQuery, PagedList<UserDto>>,
-    IRequestHandler<GetUserQuery, UserDto?>
+    IRequestHandler<GetUserQuery, UserDto?>,
+    IRequestHandler<GetSessionStateQuery, SessionStateDto?>
 {
     private const string Columns = "id, full_name, email, roles, is_active, created_at, last_login_at";
 
@@ -44,5 +45,13 @@ internal sealed class UserQueries(IDbConnectionFactory connections) :
         var row = await connection.QuerySingleOrDefaultAsync<UserRow>(
             $"SELECT {Columns} FROM users WHERE id = @id", new { id = query.UserId });
         return row?.ToDto();
+    }
+
+    public async Task<SessionStateDto?> Handle(GetSessionStateQuery query, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<SessionStateDto>(
+            "SELECT is_active AS isactive, token_version AS tokenversion FROM users WHERE id = @id",
+            new { id = query.UserId });
     }
 }

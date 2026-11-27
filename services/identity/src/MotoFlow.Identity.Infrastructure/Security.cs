@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
@@ -61,6 +62,7 @@ internal sealed class JwtTokenIssuer(SigningKeys keys, IConfiguration configurat
             new(JwtRegisteredClaimNames.Name, user.FullName),
             new(JwtRegisteredClaimNames.Email, user.Email.Value),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new("ver", user.TokenVersion.ToString(CultureInfo.InvariantCulture)),
         };
         claims.AddRange(user.Roles.Select(role => new Claim("role", role)));
 

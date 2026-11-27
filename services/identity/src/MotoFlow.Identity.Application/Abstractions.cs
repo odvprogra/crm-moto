@@ -31,3 +31,5 @@ public sealed record UserDto(
     bool IsActive,
     DateTime CreatedAt,
     DateTime? LastLoginAt);
+
+public sealed record SessionStateDto(bool IsActive, int TokenVersion);

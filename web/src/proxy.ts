@@ -5,6 +5,15 @@ export function proxy(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? decodeSession(token, Date.now()) : null;
   const isLogin = request.nextUrl.pathname === '/login';
+  const expiredNotice = isLogin && request.nextUrl.searchParams.get('sesion') === 'expirada';
+
+  if (expiredNotice) {
+    const response = NextResponse.next();
+    if (token) {
+      response.cookies.delete(SESSION_COOKIE);
+    }
+    return response;
+  }
 
   if (!session && !isLogin) {
     const login = new URL('/login', request.url);

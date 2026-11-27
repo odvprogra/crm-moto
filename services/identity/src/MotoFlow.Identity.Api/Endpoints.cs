@@ -47,6 +47,11 @@ public static class Endpoints
                     },
                 },
             })).AllowAnonymous().ExcludeFromDescription();
+
+        app.MapGet("/.well-known/session-state/{id:guid}", async (Guid id, ISender sender, CancellationToken ct) =>
+            await sender.Send(new GetSessionStateQuery(id), ct) is { } state ? Results.Ok(state) : Results.NotFound())
+            .AllowAnonymous()
+            .ExcludeFromDescription();
     }
 
     public static void MapAuthEndpoints(this WebApplication app)

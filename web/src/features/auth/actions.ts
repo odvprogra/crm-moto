@@ -56,7 +56,7 @@ export async function changePasswordAction(
   }
 
   try {
-    await changePassword(currentPassword, newPassword);
+    await changePassword(currentPassword, newPassword, await clientAddress());
   } catch (error) {
     if (!isApiError(error)) {
       throw error;
