@@ -1,7 +1,7 @@
 import 'server-only';
-import { apiFetch, query } from '@/lib/api/client';
+import { apiFetch, apiFetchFile, apiFetchOrNull, query } from '@/lib/api/client';
 import type { Page } from '@/lib/api/page';
-import type { Brand, Model, Unit } from './types';
+import type { Brand, Datasheet, Model, TechnicalSpecs, Unit } from './types';
 
 export const UNITS_PAGE_SIZE = 20;
 
@@ -53,4 +53,35 @@ export function createUnit(input: {
   price: number | null;
 }) {
   return apiFetch<Unit>('/api/v1/motorcycles', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function getModel(id: string) {
+  return apiFetchOrNull<Model>(`/api/v1/models/${encodeURIComponent(id)}`);
+}
+
+export function getUnitDatasheet(unitId: string) {
+  return apiFetchOrNull<Datasheet>(`/api/v1/motorcycles/${encodeURIComponent(unitId)}/datasheet`);
+}
+
+export function getVersionDatasheet(modelId: string, versionId: string) {
+  return apiFetchOrNull<Datasheet>(
+    `/api/v1/models/${encodeURIComponent(modelId)}/versions/${encodeURIComponent(versionId)}/datasheet`,
+  );
+}
+
+export function downloadUnitDatasheet(unitId: string) {
+  return apiFetchFile(`/api/v1/motorcycles/${encodeURIComponent(unitId)}/datasheet.pdf`);
+}
+
+export function downloadVersionDatasheet(modelId: string, versionId: string) {
+  return apiFetchFile(
+    `/api/v1/models/${encodeURIComponent(modelId)}/versions/${encodeURIComponent(versionId)}/datasheet.pdf`,
+  );
+}
+
+export function updateVersionSpecs(modelId: string, versionId: string, specs: TechnicalSpecs) {
+  return apiFetch<Model>(
+    `/api/v1/models/${encodeURIComponent(modelId)}/versions/${encodeURIComponent(versionId)}/specs`,
+    { method: 'PUT', body: JSON.stringify(specs) },
+  );
 }

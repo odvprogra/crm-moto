@@ -60,3 +60,22 @@ export function query(
   const text = search.toString();
   return text ? `?${text}` : '';
 }
+
+export async function apiFetchFile(path: string): Promise<Response> {
+  const session = await getSession();
+  if (!session) {
+    redirect('/login');
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: { Authorization: `Bearer ${session.token}` },
+  });
+
+  if (response.status === 401) {
+    redirect('/login?sesion=expirada');
+  }
+  if (!response.ok) {
+    throw new ApiError(await toProblemDetails(response));
+  }
+  return response;
+}

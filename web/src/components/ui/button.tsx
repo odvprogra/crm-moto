@@ -28,3 +28,9 @@ type ButtonLinkProps = ComponentProps<typeof Link> & { variant?: ButtonVariant }
 export function ButtonLink({ variant = 'primary', className = '', ...props }: ButtonLinkProps) {
   return <Link className={`${BASE} ${VARIANTS[variant]} ${className}`} {...props} />;
 }
+
+type ButtonAnchorProps = ComponentProps<'a'> & { variant?: ButtonVariant };
+
+export function ButtonAnchor({ variant = 'primary', className = '', ...props }: ButtonAnchorProps) {
+  return <a className={`${BASE} ${VARIANTS[variant]} ${className}`} {...props} />;
+}

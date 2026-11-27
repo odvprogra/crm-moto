@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Section } from '@/components/ui/section';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -28,7 +29,12 @@ export function ModelGrid({ models }: { models: Model[] }) {
             {model.versions.map((version) => (
               <li key={version.id} className="flex items-center justify-between gap-2 py-2">
                 <span>
-                  {version.name} · {version.engineCc} cc
+                  <Link
+                    href={`/catalogo/modelos/${model.id}/versiones/${version.id}`}
+                    className="font-medium text-accent hover:underline"
+                  >
+                    {version.name} · {version.engineCc} cc
+                  </Link>
                   <span className="block text-muted">{formatMoney(version.basePrice)}</span>
                 </span>
                 <span
@@ -84,7 +90,18 @@ export function UnitTable({ units, filtered }: { units: Unit[]; filtered?: boole
             <tbody>
               {units.map((unit) => (
                 <tr key={unit.id} className="border-b border-line hover:bg-surface">
-                  <td className="px-3 py-2 font-medium">{unit.description}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {unit.versionId ? (
+                      <Link
+                        href={`/catalogo/motos/${unit.id}`}
+                        className="text-accent hover:underline"
+                      >
+                        {unit.description}
+                      </Link>
+                    ) : (
+                      unit.description
+                    )}
+                  </td>
                   <td className="px-3 py-2 font-mono text-label">{unit.identifier}</td>
                   <td className="px-3 py-2">{unit.color}</td>
                   <td className="px-3 py-2">

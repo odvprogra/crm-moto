@@ -18,6 +18,74 @@ public sealed class Brand : AggregateRoot
     };
 }
 
+public sealed record TechnicalSpecs(
+    string? EngineType,
+    decimal? PowerHp,
+    decimal? TorqueNm,
+    string? Transmission,
+    string? FuelSystem,
+    string? Cooling,
+    string? StartSystem,
+    string? FrontBrake,
+    string? RearBrake,
+    string? Tires,
+    decimal? FuelCapacityLiters,
+    decimal? WeightKg,
+    int? SeatHeightMm,
+    int? TopSpeedKmh,
+    string? Highlights)
+{
+    public static readonly TechnicalSpecs Empty = new(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+    public bool IsEmpty => this == Empty;
+
+    public static TechnicalSpecs Create(
+        string? engineType,
+        decimal? powerHp,
+        decimal? torqueNm,
+        string? transmission,
+        string? fuelSystem,
+        string? cooling,
+        string? startSystem,
+        string? frontBrake,
+        string? rearBrake,
+        string? tires,
+        decimal? fuelCapacityLiters,
+        decimal? weightKg,
+        int? seatHeightMm,
+        int? topSpeedKmh,
+        string? highlights) => new(
+            Guard.Optional(engineType),
+            Measure(powerHp),
+            Measure(torqueNm),
+            Guard.Optional(transmission),
+            Guard.Optional(fuelSystem),
+            Guard.Optional(cooling),
+            Guard.Optional(startSystem),
+            Guard.Optional(frontBrake),
+            Guard.Optional(rearBrake),
+            Guard.Optional(tires),
+            Measure(fuelCapacityLiters),
+            Measure(weightKg),
+            Measure(seatHeightMm),
+            Measure(topSpeedKmh),
+            Guard.Optional(highlights));
+
+    private static decimal? Measure(decimal? value) => value switch
+    {
+        null => null,
+        <= 0 => throw InvalidMeasure(),
+        _ => decimal.Round(value.Value, 1),
+    };
+
+    private static int? Measure(int? value) => value is <= 0 ? throw InvalidMeasure() : value;
+
+    private static DomainException InvalidMeasure() =>
+        new("version.invalid_specs", "Las medidas de la ficha técnica deben ser mayores a cero.");
+}
+
+public sealed record VersionSpecsUpdatedDomainEvent(Guid ModelId, Guid VersionId) : DomainEvent;
+
 public sealed class MotorcycleVersion : Entity
 {
     private MotorcycleVersion()
@@ -30,12 +98,16 @@ public sealed class MotorcycleVersion : Entity
         Name = name;
         EngineCc = engineCc;
         BasePrice = basePrice;
+        Specs = TechnicalSpecs.Empty;
     }
 
     public Guid ModelId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public int EngineCc { get; private set; }
     public decimal BasePrice { get; private set; }
+    public TechnicalSpecs Specs { get; private set; } = TechnicalSpecs.Empty;
+
+    internal void UpdateSpecs(TechnicalSpecs specs) => Specs = specs;
 }
 
 public sealed class MotorcycleModel : AggregateRoot
@@ -75,6 +147,18 @@ public sealed class MotorcycleModel : AggregateRoot
             Guard.NotNegative(basePrice, "version.invalid_price", "El precio base no puede ser negativo."));
         _versions.Add(version);
         return version;
+    }
+
+    public void UpdateVersionSpecs(Guid versionId, TechnicalSpecs specs)
+    {
+        var version = GetVersion(versionId);
+        if (version.Specs == specs)
+        {
+            return;
+        }
+
+        version.UpdateSpecs(specs);
+        Raise(new VersionSpecsUpdatedDomainEvent(Id, versionId));
     }
 
     public MotorcycleVersion GetVersion(Guid versionId) =>

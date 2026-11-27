@@ -8,7 +8,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\MotoFlow.Motorcycles.Application\MotoFlow.Motorcycles.Application.csproj" />
+    <ProjectReference Include="..\..\src\MotoFlow.Motorcycles.Infrastructure\MotoFlow.Motorcycles.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

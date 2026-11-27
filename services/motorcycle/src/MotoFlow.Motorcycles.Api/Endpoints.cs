@@ -11,6 +11,28 @@ public sealed record ModelRequest(Guid BrandId, string Name, string? Category);
 
 public sealed record VersionRequest(string Name, int EngineCc, decimal BasePrice);
 
+public sealed record SpecsRequest(
+    string? EngineType,
+    decimal? PowerHp,
+    decimal? TorqueNm,
+    string? Transmission,
+    string? FuelSystem,
+    string? Cooling,
+    string? StartSystem,
+    string? FrontBrake,
+    string? RearBrake,
+    string? Tires,
+    decimal? FuelCapacityLiters,
+    decimal? WeightKg,
+    int? SeatHeightMm,
+    int? TopSpeedKmh,
+    string? Highlights)
+{
+    public TechnicalSpecsDto ToDto() => new(
+        EngineType, PowerHp, TorqueNm, Transmission, FuelSystem, Cooling, StartSystem, FrontBrake, RearBrake, Tires,
+        FuelCapacityLiters, WeightKg, SeatHeightMm, TopSpeedKmh, Highlights);
+}
+
 public sealed record UnitRequest(Guid VersionId, string Vin, string Color, int Year, decimal? Price);
 
 public sealed record ExternalMotorcycleRequest(
@@ -57,6 +79,24 @@ public static class Endpoints
             await sender.Send(new AddVersionCommand(id, request.Name, request.EngineCc, request.BasePrice), ct);
             return Results.Created($"/api/v1/models/{id}", await sender.Send(new GetModelQuery(id), ct));
         }).RequireRoles(Roles.Admin);
+
+        models.MapPut("/{id:guid}/versions/{versionId:guid}/specs", async (
+            Guid id, Guid versionId, SpecsRequest request, ISender sender, CancellationToken ct) =>
+        {
+            await sender.Send(new UpdateVersionSpecsCommand(id, versionId, request.ToDto()), ct);
+            return Results.Ok(await sender.Send(new GetModelQuery(id), ct));
+        }).RequireRoles(Roles.Admin);
+
+        models.MapGet("/{id:guid}/versions/{versionId:guid}/datasheet", async (Guid id, Guid versionId, ISender sender, CancellationToken ct) =>
+            await sender.Send(new GetVersionDatasheetQuery(id, versionId), ct) is { } datasheet
+                ? Results.Ok(datasheet)
+                : throw DatasheetErrors.NotAvailable());
+
+        models.MapGet("/{id:guid}/versions/{versionId:guid}/datasheet.pdf", async (
+            Guid id, Guid versionId, ISender sender, IDatasheetRenderer renderer, CancellationToken ct) =>
+            await sender.Send(new GetVersionDatasheetQuery(id, versionId), ct) is { } datasheet
+                ? Pdf(renderer, datasheet)
+                : throw DatasheetErrors.NotAvailable());
     }
 
     public static void MapUnitEndpoints(this WebApplication app)
@@ -81,6 +121,12 @@ public static class Endpoints
         units.MapGet("/{id:guid}", async (Guid id, ISender sender, CancellationToken ct) =>
             await sender.Send(new GetUnitQuery(id), ct) is { } unit ? Results.Ok(unit) : throw UnitErrors.NotFound());
 
+        units.MapGet("/{id:guid}/datasheet", async (Guid id, ISender sender, CancellationToken ct) =>
+            await sender.Send(new GetUnitDatasheetQuery(id), ct) is { } datasheet ? Results.Ok(datasheet) : throw DatasheetErrors.NotAvailable());
+
+        units.MapGet("/{id:guid}/datasheet.pdf", async (Guid id, ISender sender, IDatasheetRenderer renderer, CancellationToken ct) =>
+            await sender.Send(new GetUnitDatasheetQuery(id), ct) is { } datasheet ? Pdf(renderer, datasheet) : throw DatasheetErrors.NotAvailable());
+
         units.MapGet("/by-identifier/{identifier}", async (string identifier, ISender sender, CancellationToken ct) =>
             await sender.Send(new GetUnitByIdentifierQuery(identifier), ct) is { } unit ? Results.Ok(unit) : throw UnitErrors.NotFound());
 
@@ -99,5 +145,12 @@ public static class Endpoints
                 ct);
             return Results.Created($"/api/v1/motorcycles/{id}", await sender.Send(new GetUnitQuery(id), ct));
         }).RequireRoles(Roles.Admin, Roles.Receptionist);
+    }
+
+    private static IResult Pdf(IDatasheetRenderer renderer, DatasheetDto datasheet)
+    {
+        var name = string.Join('-', $"ficha {datasheet.Brand} {datasheet.Model} {datasheet.Version} {datasheet.Vin}"
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+        return Results.File(renderer.Render(datasheet), "application/pdf", $"{name}.pdf");
     }
 }

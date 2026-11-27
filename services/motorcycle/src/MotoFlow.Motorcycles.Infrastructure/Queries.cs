@@ -33,7 +33,36 @@ internal sealed class UnitRow
         Color, Year, Price, Status, OwnerId, OwnerName, ReservationId, SaleId, CreatedAt, UpdatedAt);
 }
 
-internal sealed class VersionRow
+internal abstract class SpecColumns
+{
+    public const string Select = """
+        v.spec_engine_type, v.spec_power_hp, v.spec_torque_nm, v.spec_transmission, v.spec_fuel_system, v.spec_cooling,
+        v.spec_start_system, v.spec_front_brake, v.spec_rear_brake, v.spec_tires, v.spec_fuel_capacity_liters, v.spec_weight_kg,
+        v.spec_seat_height_mm, v.spec_top_speed_kmh, v.spec_highlights
+        """;
+
+    public string? SpecEngineType { get; init; }
+    public decimal? SpecPowerHp { get; init; }
+    public decimal? SpecTorqueNm { get; init; }
+    public string? SpecTransmission { get; init; }
+    public string? SpecFuelSystem { get; init; }
+    public string? SpecCooling { get; init; }
+    public string? SpecStartSystem { get; init; }
+    public string? SpecFrontBrake { get; init; }
+    public string? SpecRearBrake { get; init; }
+    public string? SpecTires { get; init; }
+    public decimal? SpecFuelCapacityLiters { get; init; }
+    public decimal? SpecWeightKg { get; init; }
+    public int? SpecSeatHeightMm { get; init; }
+    public int? SpecTopSpeedKmh { get; init; }
+    public string? SpecHighlights { get; init; }
+
+    public TechnicalSpecsDto Specs => new(
+        SpecEngineType, SpecPowerHp, SpecTorqueNm, SpecTransmission, SpecFuelSystem, SpecCooling, SpecStartSystem, SpecFrontBrake,
+        SpecRearBrake, SpecTires, SpecFuelCapacityLiters, SpecWeightKg, SpecSeatHeightMm, SpecTopSpeedKmh, SpecHighlights);
+}
+
+internal sealed class VersionRow : SpecColumns
 {
     public Guid Id { get; init; }
     public Guid ModelId { get; init; }
@@ -41,6 +70,25 @@ internal sealed class VersionRow
     public int EngineCc { get; init; }
     public decimal BasePrice { get; init; }
     public int AvailableUnits { get; init; }
+}
+
+internal sealed class DatasheetRow : SpecColumns
+{
+    public Guid VersionId { get; init; }
+    public string Brand { get; init; } = string.Empty;
+    public string Model { get; init; } = string.Empty;
+    public string? Category { get; init; }
+    public string Version { get; init; } = string.Empty;
+    public int EngineCc { get; init; }
+    public decimal Price { get; init; }
+    public Guid? UnitId { get; init; }
+    public string? Vin { get; init; }
+    public string? Color { get; init; }
+    public int? Year { get; init; }
+    public string? Status { get; init; }
+
+    public DatasheetDto ToDto(DateTime generatedAt) => new(
+        VersionId, Brand, Model, Category, Version, EngineCc, Price, UnitId, Vin, Color, Year, Status, Specs, generatedAt);
 }
 
 internal sealed class ModelRow
@@ -105,12 +153,11 @@ internal sealed class CatalogQueries(IDbConnectionFactory connections) :
             ORDER BY b.name, m.name
             """, parameters)).ToList();
 
-        var versions = (await connection.QueryAsync<VersionRow>("""
-            SELECT v.id, v.model_id, v.name, v.engine_cc, v.base_price,
-                   count(u.id) FILTER (WHERE u.status = 'available')::int AS available_units
-            FROM versions v LEFT JOIN units u ON u.version_id = v.id
+        var versions = (await connection.QueryAsync<VersionRow>($"""
+            SELECT v.id, v.model_id, v.name, v.engine_cc, v.base_price, {SpecColumns.Select},
+                   (SELECT count(*)::int FROM units u WHERE u.version_id = v.id AND u.status = 'available') AS available_units
+            FROM versions v
             WHERE v.model_id = ANY(@modelIds)
-            GROUP BY v.id, v.model_id, v.name, v.engine_cc, v.base_price
             ORDER BY v.name
             """, new { modelIds = models.Select(m => m.Id).ToArray() })).ToList();
 
@@ -118,9 +165,45 @@ internal sealed class CatalogQueries(IDbConnectionFactory connections) :
             .Select(m => new ModelDto(
                 m.Id, m.BrandId, m.BrandName, m.Name, m.Category,
                 versions.Where(v => v.ModelId == m.Id)
-                    .Select(v => new VersionDto(v.Id, v.Name, v.EngineCc, v.BasePrice, v.AvailableUnits))
+                    .Select(v => new VersionDto(v.Id, v.Name, v.EngineCc, v.BasePrice, v.AvailableUnits, v.Specs))
                     .ToList()))
             .ToList();
+    }
+}
+
+internal sealed class DatasheetQueries(IDbConnectionFactory connections, TimeProvider clock) :
+    IRequestHandler<GetUnitDatasheetQuery, DatasheetDto?>,
+    IRequestHandler<GetVersionDatasheetQuery, DatasheetDto?>
+{
+    private const string Catalog = $"""
+        v.id AS version_id, b.name AS brand, m.name AS model, m.category, v.name AS version, v.engine_cc, {SpecColumns.Select}
+        """;
+
+    public async Task<DatasheetDto?> Handle(GetUnitDatasheetQuery query, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<DatasheetRow>($"""
+            SELECT {Catalog}, coalesce(u.price, v.base_price) AS price, u.id AS unit_id, u.vin, u.color, u.year, u.status
+            FROM units u
+            JOIN versions v ON v.id = u.version_id
+            JOIN models m ON m.id = v.model_id
+            JOIN brands b ON b.id = m.brand_id
+            WHERE u.id = @id
+            """, new { id = query.UnitId });
+        return row?.ToDto(clock.GetUtcNow().UtcDateTime);
+    }
+
+    public async Task<DatasheetDto?> Handle(GetVersionDatasheetQuery query, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<DatasheetRow>($"""
+            SELECT {Catalog}, v.base_price AS price, NULL::uuid AS unit_id, NULL AS vin, NULL AS color, NULL::int AS year, NULL AS status
+            FROM versions v
+            JOIN models m ON m.id = v.model_id
+            JOIN brands b ON b.id = m.brand_id
+            WHERE v.id = @versionId AND m.id = @modelId
+            """, new { versionId = query.VersionId, modelId = query.ModelId });
+        return row?.ToDto(clock.GetUtcNow().UtcDateTime);
     }
 }
 

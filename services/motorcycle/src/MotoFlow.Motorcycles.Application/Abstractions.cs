@@ -27,7 +27,7 @@ public interface IUnitRepository
 
 public sealed record BrandDto(Guid Id, string Name, int ModelCount);
 
-public sealed record VersionDto(Guid Id, string Name, int EngineCc, decimal BasePrice, int AvailableUnits);
+public sealed record VersionDto(Guid Id, string Name, int EngineCc, decimal BasePrice, int AvailableUnits, TechnicalSpecsDto Specs);
 
 public sealed record ModelDto(Guid Id, Guid BrandId, string BrandName, string Name, string? Category, IReadOnlyList<VersionDto> Versions);
 

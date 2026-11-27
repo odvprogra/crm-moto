@@ -48,6 +48,25 @@ internal sealed class VersionConfiguration : IEntityTypeConfiguration<Motorcycle
         builder.Property(v => v.Name).HasMaxLength(60);
         builder.Property(v => v.BasePrice).HasPrecision(12, 2);
         builder.HasIndex(v => new { v.ModelId, v.Name }).IsUnique();
+        builder.ComplexProperty(v => v.Specs, specs =>
+        {
+            specs.Ignore(s => s.IsEmpty);
+            specs.Property(s => s.EngineType).HasColumnName("spec_engine_type").HasMaxLength(80);
+            specs.Property(s => s.PowerHp).HasColumnName("spec_power_hp").HasPrecision(6, 1);
+            specs.Property(s => s.TorqueNm).HasColumnName("spec_torque_nm").HasPrecision(6, 1);
+            specs.Property(s => s.Transmission).HasColumnName("spec_transmission").HasMaxLength(60);
+            specs.Property(s => s.FuelSystem).HasColumnName("spec_fuel_system").HasMaxLength(60);
+            specs.Property(s => s.Cooling).HasColumnName("spec_cooling").HasMaxLength(40);
+            specs.Property(s => s.StartSystem).HasColumnName("spec_start_system").HasMaxLength(40);
+            specs.Property(s => s.FrontBrake).HasColumnName("spec_front_brake").HasMaxLength(80);
+            specs.Property(s => s.RearBrake).HasColumnName("spec_rear_brake").HasMaxLength(80);
+            specs.Property(s => s.Tires).HasColumnName("spec_tires").HasMaxLength(80);
+            specs.Property(s => s.FuelCapacityLiters).HasColumnName("spec_fuel_capacity_liters").HasPrecision(5, 1);
+            specs.Property(s => s.WeightKg).HasColumnName("spec_weight_kg").HasPrecision(6, 1);
+            specs.Property(s => s.SeatHeightMm).HasColumnName("spec_seat_height_mm");
+            specs.Property(s => s.TopSpeedKmh).HasColumnName("spec_top_speed_kmh");
+            specs.Property(s => s.Highlights).HasColumnName("spec_highlights").HasMaxLength(1000);
+        });
     }
 }
 
