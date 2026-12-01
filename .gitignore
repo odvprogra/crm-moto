@@ -16,3 +16,11 @@ node_modules/
 
 # Java (Maven)
 **/target/
+
+# Python
+**/.venv/
+**/__pycache__/
+.pytest_cache/
+
+# TypeScript
+**/dist/

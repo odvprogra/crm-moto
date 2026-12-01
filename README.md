@@ -3,8 +3,9 @@
 Plataforma de venta y servicio técnico de motocicletas (Proyecto 05, Ingeniería Web 3). Una
 aplicación web en Next.js habla con un API Gateway, detrás del cual hay seis microservicios, cada
 uno con su propia base de datos, que se comunican por eventos en RabbitMQ. Los servicios no
-comparten lenguaje: Notification está en Java 21 (Spring Boot) y el resto en .NET 10; todos hablan
-el mismo formato de mensajes (ver [Diagrama_Arquitectura.md §5.1](Diagrama_Arquitectura.md)).
+comparten lenguaje: Identity y Workshop están en .NET 10, Sales e Inventory en TypeScript (NestJS),
+Motorcycle en Python (FastAPI) y Notification en Java 21 (Spring Boot). Todos hablan el mismo formato
+de mensajes (ver [Diagrama_Arquitectura.md §5.1](Diagrama_Arquitectura.md)).
 
 La definición del sistema está en [Proyecto.md](Proyecto.md), con el
 [Event Storming](Event_Storming.md), el [diagrama de arquitectura](Diagrama_Arquitectura.md) y el
@@ -24,12 +25,12 @@ infra/
   caddy/Caddyfile             Proxy HTTPS de producción
   docker/service.Dockerfile   Imagen común de los servicios .NET (dos etapas, healthcheck)
   postgres/init.sql           Crea las 6 bases y sus usuarios con las contraseñas del .env
-web/                          MotoFlow Web (Next.js 16): ver su AGENTS.md y su docs/
+web/      MotoFlow Web (Next.js 16): ver su AGENTS.md y su docs/
 gateway/MotoFlow.Gateway      API Gateway (YARP): JWT, roles por ruta, enrutamiento
 shared/
   MotoFlow.Contracts          Mensajes de integración (solo datos, sin lógica)
   MotoFlow.BuildingBlocks.*   Piezas técnicas comunes: agregados, outbox, Problem Details, JWT
-services/<servicio>/
+services/<servicio>/           Identity y Workshop (.NET 10):
   src/MotoFlow.<S>.Domain          Agregados, value objects, eventos de dominio, reglas
   src/MotoFlow.<S>.Application     Comandos, consultas, validaciones, puertos
   src/MotoFlow.<S>.Infrastructure  EF Core, Dapper, MassTransit, consumidores, migraciones
@@ -37,27 +38,35 @@ services/<servicio>/
   tests/MotoFlow.<S>.Tests         Pruebas de dominio (xUnit)
 ```
 
-Notification está en Java y repite las mismas capas como módulos de Maven:
+Los servicios en otros lenguajes repiten las mismas capas (domain, application, infrastructure, api)
+y cada uno tiene su propio Dockerfile:
 
 ```text
-services/notification/
-  pom.xml          Proyecto padre (Spring Boot 4.1, Java 21)
-  domain/          Agregados y reglas, sin dependencias (ni Spring ni JPA)
-  application/     Casos de uso, puertos, plantillas y copia de los contratos que consume
-  infrastructure/  JPA (mapeo en orm.xml), JDBC para lecturas, RabbitMQ, SMTP, migraciones Flyway
-  api/             Controladores, JWT, Problem Details y arranque
-  Dockerfile       Imagen propia (Maven → JRE 21)
+services/sales/, services/inventory/     TypeScript + NestJS 12 (Node 24)
+  src/domain/          Agregados y reglas en TypeScript puro
+  src/application/     Casos de uso, puertos, políticas y copia de los contratos que usa
+  src/infrastructure/  TypeORM para escribir, SQL directo para leer, RabbitMQ con outbox e inbox
+  src/api/             Controladores Nest, JWT, Problem Details y arranque
+  migrations/          Migraciones SQL (V1__..., V2__...)
+services/motorcycle/                     Python 3.13 + FastAPI
+  motorcycle/domain/   Agregados y máquina de estados de la unidad, sin dependencias
+  motorcycle/application/  Casos de uso, puertos y contratos
+  motorcycle/infrastructure/  SQLAlchemy (mapeo imperativo), SQL directo, aio-pika, PDF con reportlab
+  motorcycle/api/      Rutas FastAPI, JWT, Problem Details
+  migrations/          Alembic
+services/notification/                   Java 21 + Spring Boot 4.1, módulos Maven
+  domain/ application/ infrastructure/ api/   JPA (orm.xml), JDBC, Spring AMQP, SMTP, Flyway
 ```
 
 | Servicio     | Carpeta                 | Tecnología             | Puerto local | Base de datos     |
 | ------------ | ----------------------- | ---------------------- | ------------ | ----------------- |
-| Web          | `web/`                  | Next.js 16             | 3000         | —                 |
+| Web          | `web` | Next.js 16           | 3000         | —                 |
 | Gateway      | `gateway/`              | .NET 10 (YARP)         | 8080         | —                 |
 | Identity     | `services/identity`     | .NET 10                | 5101         | `identity_db`     |
-| Sales        | `services/sales`        | .NET 10                | 5102         | `sales_db`        |
-| Motorcycle   | `services/motorcycle`   | .NET 10                | 5103         | `motorcycle_db`   |
+| Sales        | `services/sales`        | TypeScript + NestJS    | 5102         | `sales_db`        |
+| Motorcycle   | `services/motorcycle`   | Python + FastAPI       | 5103         | `motorcycle_db`   |
 | Workshop     | `services/workshop`     | .NET 10                | 5104         | `workshop_db`     |
-| Inventory    | `services/inventory`    | .NET 10                | 5105         | `inventory_db`    |
+| Inventory    | `services/inventory`    | TypeScript + NestJS    | 5105         | `inventory_db`    |
 | Notification | `services/notification` | Java 21 + Spring Boot  | 5106         | `notification_db` |
 
 ## Levantar todo
@@ -132,7 +141,11 @@ dotnet run --project services/identity/src/MotoFlow.Identity.Api --urls http://l
 
 Cada `appsettings.json` ya apunta a `localhost` con los puertos de la tabla y trae la configuración
 de desarrollo (`Seed:DemoData` y `OpenApi:Enabled` en `true`). Los archivos de compose la reemplazan
-por variables de entorno.
+por variables de entorno. Los servicios en TypeScript, Python y Java leen las mismas variables
+(`Database__Host`, `RabbitMq__Host`, `Jwt__Authority`, `Seed__DemoData`...) y, si faltan, usan
+`localhost`: `npm run build && npm start`, `python -m motorcycle.api` o
+`mvn -f services/notification/pom.xml package -DskipTests` y luego
+`java -jar services/notification/api/target/notification-service.jar`.
 
 Para agregar una migración después de cambiar el modelo de un servicio:
 
@@ -305,8 +318,10 @@ venta confirmada y `lost` el endpoint `lose`. Canales (`source`): `walk_in`, `ph
 ## Pruebas
 
 ```bash
-dotnet test MotoFlow.slnx                       # servicios .NET
+dotnet test MotoFlow.slnx                       # Identity y Workshop (.NET)
 mvn -f services/notification/pom.xml test       # Notification (Java 21 y Maven)
+cd services/sales && npm ci && npm test         # Sales (TypeScript); igual en services/inventory
+cd services/motorcycle && python -m pytest      # Motorcycle (Python; dependencias en pyproject.toml)
 ```
 
 Con el sistema levantado hay dos pruebas de punta a punta:

@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\MotoFlow.Motorcycles.Domain\MotoFlow.Motorcycles.Domain.csproj" />
-    <ProjectReference Include="..\..\..\..\shared\MotoFlow.BuildingBlocks.Application\MotoFlow.BuildingBlocks.Application.csproj" />
-  </ItemGroup>
-</Project>

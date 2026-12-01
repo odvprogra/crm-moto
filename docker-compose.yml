@@ -88,28 +88,30 @@ services:
     volumes:
       - identity-keys:/app/keys
 
+  # TypeScript + NestJS: tiene su propio Dockerfile.
   sales-service:
     <<: *service
     build:
-      <<: *service-build
-      args:
-        PROJECT: services/sales/src/MotoFlow.Sales.Api/MotoFlow.Sales.Api.csproj
-        ASSEMBLY: MotoFlow.Sales.Api
+      context: services/sales
     environment:
       <<: *service-env
-      ConnectionStrings__Default: Host=postgres;Database=sales_db;Username=sales_user;Password=${SALES_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+      Database__Host: postgres
+      Database__Name: sales_db
+      Database__Username: sales_user
+      Database__Password: ${SALES_DB_PASSWORD:?falta en el archivo .env}
       Services__Motorcycle: http://motorcycle-service:8080
 
+  # Python + FastAPI: tiene su propio Dockerfile.
   motorcycle-service:
     <<: *service
     build:
-      <<: *service-build
-      args:
-        PROJECT: services/motorcycle/src/MotoFlow.Motorcycles.Api/MotoFlow.Motorcycles.Api.csproj
-        ASSEMBLY: MotoFlow.Motorcycles.Api
+      context: services/motorcycle
     environment:
       <<: *service-env
-      ConnectionStrings__Default: Host=postgres;Database=motorcycle_db;Username=motorcycle_user;Password=${MOTORCYCLE_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+      Database__Host: postgres
+      Database__Name: motorcycle_db
+      Database__Username: motorcycle_user
+      Database__Password: ${MOTORCYCLE_DB_PASSWORD:?falta en el archivo .env}
 
   workshop-service:
     <<: *service
@@ -122,16 +124,17 @@ services:
       <<: *service-env
       ConnectionStrings__Default: Host=postgres;Database=workshop_db;Username=workshop_user;Password=${WORKSHOP_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
 
+  # TypeScript + NestJS: tiene su propio Dockerfile.
   inventory-service:
     <<: *service
     build:
-      <<: *service-build
-      args:
-        PROJECT: services/inventory/src/MotoFlow.Inventory.Api/MotoFlow.Inventory.Api.csproj
-        ASSEMBLY: MotoFlow.Inventory.Api
+      context: services/inventory
     environment:
       <<: *service-env
-      ConnectionStrings__Default: Host=postgres;Database=inventory_db;Username=inventory_user;Password=${INVENTORY_DB_PASSWORD:?falta en el archivo .env};Gss Encryption Mode=Disable
+      Database__Host: postgres
+      Database__Name: inventory_db
+      Database__Username: inventory_user
+      Database__Password: ${INVENTORY_DB_PASSWORD:?falta en el archivo .env}
 
   # Java 21 + Spring Boot: tiene su propio Dockerfile y usa JDBC en lugar de la cadena de Npgsql.
   notification-service:

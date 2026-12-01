@@ -132,7 +132,7 @@ traía la plantilla del frontend. El PDF no los pide. La bitácora de actividade
 
 | Tema                         | Decisión                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------- |
-| Backend                      | .NET 10 (LTS), ASP.NET Core, EF Core, MediatR 12, MassTransit 8; Notification en Java 21 con Spring Boot 4 |
+| Backend                      | Políglota: Identity y Workshop en .NET 10 (ASP.NET Core, EF Core, MediatR 12, MassTransit 8); Sales e Inventory en TypeScript con NestJS 12; Motorcycle en Python con FastAPI; Notification en Java 21 con Spring Boot 4 |
 | Gateway                      | YARP, con rutas por recurso (`/api/v1/customers`, `/api/v1/service-orders`…) |
 | Mensajería                   | RabbitMQ                                                                     |
 | Base de datos                | PostgreSQL, una base y un usuario por servicio                               |
@@ -161,8 +161,8 @@ lo único que queda publicado. Detalle en [Diagrama_Despliegue.md](Diagrama_Desp
 
 ## Diagrama de arquitectura
 
-MotoFlow Web (Next.js) llama al API Gateway (YARP), que enruta a seis microservicios (cinco en .NET 10 y
-Notification en Java 21), cada uno con su base de datos. Los servicios se comunican por RabbitMQ con dos sagas: venta (orquestada por
+MotoFlow Web (Next.js) llama al API Gateway (YARP), que enruta a seis microservicios (Identity y Workshop en .NET 10,
+Sales e Inventory en TypeScript, Motorcycle en Python y Notification en Java 21), cada uno con su base de datos. Los servicios se comunican por RabbitMQ con dos sagas: venta (orquestada por
 Sales) y repuestos (coreografía entre Workshop e Inventory). Detalle en
 [Diagrama_Arquitectura.md](Diagrama_Arquitectura.md).
 

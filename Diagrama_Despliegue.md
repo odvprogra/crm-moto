@@ -34,7 +34,7 @@ flowchart LR
     gw["«contenedor» gateway<br/>YARP · .NET 10<br/>puerto 8080<br/>conectado a edge y backend"]
 
     subgraph backend["Red backend · interna"]
-      subgraph svc["Microservicios · .NET 10 · puerto 8080 cada uno"]
+      subgraph svc["Microservicios · .NET, TypeScript, Python y Java · puerto 8080 cada uno"]
         idn["identity-service"]
         sal["sales-service"]
         mot["motorcycle-service"]
@@ -79,10 +79,10 @@ Puntos clave:
 | `web`                  | Build de `web/` sobre `node:24-alpine` | 3000 | 3000           | edge           | `gateway`                          | —               |
 | `gateway`              | Imagen común con `gateway/`                     | 8080           | 8080 (solo desarrollo)     | edge, backend  | Los 6 servicios                    | —               |
 | `identity-service`     | Imagen común con `services/identity/`           | 8080           | 5101 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | `identity-keys` |
-| `sales-service`        | Imagen común con `services/sales/`              | 8080           | 5102 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
-| `motorcycle-service`   | Imagen común con `services/motorcycle/`         | 8080           | 5103 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
+| `sales-service`        | `services/sales/Dockerfile` (Node 24)           | 8080           | 5102 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
+| `motorcycle-service`   | `services/motorcycle/Dockerfile` (Python 3.13)  | 8080           | 5103 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
 | `workshop-service`     | Imagen común con `services/workshop/`           | 8080           | 5104 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
-| `inventory-service`    | Imagen común con `services/inventory/`          | 8080           | 5105 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
+| `inventory-service`    | `services/inventory/Dockerfile` (Node 24)       | 8080           | 5105 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`             | —               |
 | `notification-service` | `services/notification/Dockerfile` (Java 21)    | 8080           | 5106 (solo desarrollo)     | backend        | `postgres`, `rabbitmq`, `mailpit`  | —               |
 | `postgres`             | `postgres:17.11-alpine`                         | 5432           | 5432 (solo desarrollo)     | backend        | —                                  | `postgres-data` |
 | `rabbitmq`             | `rabbitmq:4.3-management-alpine`                | 5672, 15672    | 15672 (consola web)        | backend        | —                                  | `rabbitmq-data` |
@@ -241,7 +241,7 @@ motoflow/
 │   ├── caddy/
 │   │   └── Caddyfile             proxy HTTPS de producción
 │   ├── docker/
-│   │   └── service.Dockerfile    imagen común del gateway y de los 6 servicios
+│   │   └── service.Dockerfile    imagen común de lo que sigue en .NET (gateway, Identity, Workshop)
 │   └── postgres/
 │       └── init.sql              crea las 6 bases y sus usuarios
 ├── gateway/
@@ -250,10 +250,13 @@ motoflow/
     └── Dockerfile                Next.js en modo standalone, usuario sin privilegios
 ```
 
-Los siete contenedores .NET salen del mismo `service.Dockerfile`, que recibe el proyecto a publicar
-como argumento (`PROJECT`, `ASSEMBLY`). Usa dos etapas: compila con la imagen `sdk:10.0` y ejecuta
-con la imagen `aspnet:10.0`, más liviana, con un usuario sin privilegios. El contenedor `web` usa
-su propio Dockerfile (Node 24, salida `standalone` de Next.js). En desarrollo se levantan 11
+Los tres contenedores .NET (gateway, Identity y Workshop) salen del mismo `service.Dockerfile`, que
+recibe el proyecto a publicar como argumento (`PROJECT`, `ASSEMBLY`). Usa dos etapas: compila con la
+imagen `sdk:10.0` y ejecuta con la imagen `aspnet:10.0`, más liviana, con un usuario sin privilegios.
+Los demás servicios tienen su propio Dockerfile en su carpeta, también en dos etapas cuando compilan
+y con un usuario sin privilegios: Sales e Inventory (Node 24 Alpine), Motorcycle (Python 3.13 slim) y
+Notification (Maven y JRE 21). Todos exponen el puerto 8080 y responden `GET /health` para el
+healthcheck. El contenedor `web` usa su propio Dockerfile (Node 24, salida `standalone` de Next.js). En desarrollo se levantan 11
 contenedores; en producción también son 11: sale Mailpit y entra Caddy.
 
 ---

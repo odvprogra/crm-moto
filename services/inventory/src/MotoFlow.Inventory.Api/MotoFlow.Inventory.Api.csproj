@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <ItemGroup>
-    <ProjectReference Include="..\MotoFlow.Inventory.Infrastructure\MotoFlow.Inventory.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\..\..\shared\MotoFlow.BuildingBlocks.Web\MotoFlow.BuildingBlocks.Web.csproj" />
-  </ItemGroup>
-</Project>

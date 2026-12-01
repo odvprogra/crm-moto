@@ -27,14 +27,14 @@ flowchart TB
   web["MotoFlow Web<br/>Next.js 16 · React 19<br/>BFF: Server Components y Server Actions<br/>módulos por rol"]
   gw["API Gateway<br/>YARP · .NET 10<br/>valida JWT · enruta · controla roles"]
 
-  subgraph svc["Microservicios · .NET 10 · DDD + arquitectura limpia + CQRS"]
+  subgraph svc["Microservicios políglotas · DDD + arquitectura limpia + CQRS"]
     direction LR
-    idn["Identity<br/>usuarios, roles, JWT"]
-    sal["Customer / Sales<br/>clientes, cotizaciones,<br/>reservas, ventas"]
-    mot["Motorcycle<br/>catálogo, unidades,<br/>VIN, propietario"]
-    wks["Workshop<br/>órdenes, técnicos,<br/>historial por VIN"]
-    inv["Inventory<br/>repuestos, stock,<br/>reservas"]
-    ntf["Notification<br/>avisos por correo<br/>e internos"]
+    idn["Identity · .NET 10<br/>usuarios, roles, JWT"]
+    sal["Customer / Sales · TypeScript<br/>clientes, cotizaciones,<br/>reservas, ventas"]
+    mot["Motorcycle · Python<br/>catálogo, unidades,<br/>VIN, propietario"]
+    wks["Workshop · .NET 10<br/>órdenes, técnicos,<br/>historial por VIN"]
+    inv["Inventory · TypeScript<br/>repuestos, stock,<br/>reservas"]
+    ntf["Notification · Java<br/>avisos por correo<br/>e internos"]
   end
 
   subgraph dbs["Persistencia independiente · PostgreSQL"]
@@ -47,7 +47,7 @@ flowchart TB
     db6[("notification_db")]
   end
 
-  bus{{"RabbitMQ<br/>comandos y eventos de integración<br/>MassTransit · outbox / inbox"}}
+  bus{{"RabbitMQ<br/>comandos y eventos de integración<br/>sobre de MassTransit · outbox / inbox"}}
   mail["Mailpit<br/>correo simulado"]
 
   users -->|"navegador · cookie de sesión"| web
@@ -106,8 +106,9 @@ flowchart TB
 | Inventory    | `parts`, `stock_reservations`, `stock_movements`, `outbox`, `inbox`                                        |
 | Notification | `notifications`, `notification_reads`, `contacts_ref`, `inbox_messages` (las plantillas de los avisos están en el código) |
 
-En todos los servicios, `outbox` e `inbox` son las tablas `outbox_message`, `outbox_state` e
-`inbox_state` de MassTransit. Las tablas `*_ref` son **copias locales mínimas** de datos de otro servicio, actualizadas por eventos.
+En Identity y Workshop (.NET), `outbox` e `inbox` son las tablas `outbox_message`, `outbox_state` e
+`inbox_state` de MassTransit; en Sales, Inventory y Motorcycle son `outbox_messages` e
+`inbox_messages`, y Notification solo tiene `inbox_messages` porque no publica. Las tablas `*_ref` son **copias locales mínimas** de datos de otro servicio, actualizadas por eventos.
 Por ejemplo, `motorcycles_ref` en Workshop guarda VIN o número de serie, marca, modelo, año, id y
 nombre del propietario.
 
@@ -189,8 +190,11 @@ flowchart LR
 | Reintentos       | 3 reintentos con espera creciente ante fallos transitorios.                                 |
 | Cola de error    | Los mensajes que siguen fallando quedan aparte para revisarlos sin bloquear la cola.        |
 
-MassTransit 8 trae outbox e inbox transaccionales sobre EF Core, así que no hay que programarlos
-desde cero.
+En los servicios .NET, MassTransit 8 trae outbox e inbox transaccionales sobre EF Core. Los
+servicios en TypeScript, Python y Java implementan lo mismo con dos tablas propias: el caso de uso
+escribe el mensaje en `outbox_messages` dentro de su transacción, un publicador lo manda cada segundo
+con confirmación del broker, y cada consumidor registra el `eventId` en `inbox_messages` en la misma
+transacción que sus cambios.
 
 ---
 
@@ -219,7 +223,7 @@ los logs de todos los servicios. En el código, cada mensaje hereda de `Integrat
 
 #### Cómo se ve en RabbitMQ (todos los lenguajes)
 
-Los servicios no comparten lenguaje (Notification está en Java), así que el formato en el broker es
+Los servicios no comparten lenguaje (.NET, TypeScript, Python y Java), así que el formato en el broker es
 el contrato. Se usa el de MassTransit, porque los servicios .NET ya lo hablan:
 
 | Pieza              | Formato                                                                                      |
@@ -232,8 +236,9 @@ el contrato. Se usa el de MassTransit, porque los servicios .NET ya lo hablan:
 | Error              | Tras 3 reintentos (0,5 s, 2 s y 5 s) el mensaje pasa a `<cola>_error`                       |
 
 `shared/MotoFlow.Contracts` sigue siendo la referencia de los campos. Un servicio en otro lenguaje
-copia solo los contratos que usa (Notification los tiene en
-`services/notification/application/src/main/java/com/motoflow/contracts`).
+copia solo los contratos que usa: `services/sales/src/application/contracts.ts`,
+`services/inventory/src/application/contracts.ts`, `services/motorcycle/motorcycle/application/contracts.py`
+y `services/notification/application/src/main/java/com/motoflow/contracts`.
 
 ### 5.2 Comandos (Sales → Motorcycle)
 
@@ -553,15 +558,16 @@ services/<servicio>/
     └── MotoFlow.<Servicio>.Tests/           pruebas de dominio con xUnit
 ```
 
-Notification (Java 21 + Spring Boot 4) tiene las mismas capas como módulos de Maven, y el
-compilador impide que una capa use a otra que no le corresponde:
+Solo Identity y Workshop siguen esa estructura en .NET. Los otros cuatro servicios están en otros
+lenguajes con las mismas cuatro capas; en cada uno, una prueba de arquitectura (o el compilador, con
+los módulos de Maven) impide que el dominio o la aplicación dependan del framework o de la base:
 
-| Capa .NET        | Módulo Java        | Qué tiene                                                                   |
-| ---------------- | ------------------ | --------------------------------------------------------------------------- |
-| `Domain`         | `domain/`          | Agregados en Java puro: sin Spring ni anotaciones de JPA                    |
-| `Application`    | `application/`     | Casos de uso, puertos, plantillas y políticas; tampoco depende de Spring    |
-| `Infrastructure` | `infrastructure/`  | JPA/Hibernate para escribir (mapeo en `orm.xml`), JDBC para leer, Spring AMQP con inbox propio, SMTP, migraciones Flyway |
-| `Api`            | `api/`             | Controladores, validación del JWT, Problem Details, `/health`               |
+| Capa             | Sales e Inventory (TypeScript + NestJS) | Motorcycle (Python + FastAPI) | Notification (Java + Spring Boot) |
+| ---------------- | --------------------------------------- | ----------------------------- | --------------------------------- |
+| Domain           | `src/domain/`: clases TypeScript sin decoradores | `motorcycle/domain/`: Python puro, patrón State para la unidad | `domain/`: sin Spring ni JPA |
+| Application      | `src/application/`: casos de uso, políticas, puertos, contratos | `motorcycle/application/` | `application/` |
+| Infrastructure   | TypeORM con `EntitySchema` sobre filas planas, SQL directo para leer, amqplib con outbox e inbox, migraciones SQL | SQLAlchemy con mapeo imperativo, SQL directo, aio-pika con outbox e inbox, Alembic, PDF con reportlab | JPA (`orm.xml`), JDBC, Spring AMQP con inbox, Flyway, SMTP |
+| Api              | Controladores Nest, guard de JWT (jose), filtro de Problem Details | Rutas FastAPI, JWT (PyJWT), manejadores de Problem Details | Controladores, Spring Security, `@RestControllerAdvice` |
 
 ### 10.1 CQRS
 
@@ -635,18 +641,19 @@ En la defensa, cada patrón se explica como "problema → patrón → dónde est
 
 | Capa                 | Tecnología                                                                  |
 | -------------------- | --------------------------------------------------------------------------- |
-| Backend              | .NET 10 (LTS) con C# y ASP.NET Core; Notification en Java 21 (LTS) con Spring Boot 4.1 |
-| Casos de uso         | MediatR 12.x (licencia Apache 2.0) y FluentValidation                      |
-| Escritura            | EF Core 10 con Npgsql; en Java, JPA (Hibernate 7) con migraciones Flyway   |
-| Lectura              | Dapper sobre vistas y proyecciones; en Java, JDBC de Spring                |
-| Mensajería           | RabbitMQ 4 con MassTransit 8 (outbox e inbox sobre EF Core); en Java, Spring AMQP con el mismo formato (§5.1) e inbox propio |
+| Backend              | .NET 10 (LTS) con ASP.NET Core en Identity y Workshop; TypeScript 6 con NestJS 12 sobre Node 24 en Sales e Inventory; Python 3.13 con FastAPI en Motorcycle; Java 21 (LTS) con Spring Boot 4.1 en Notification |
+| Casos de uso         | .NET: MediatR 12.x (licencia Apache 2.0) y FluentValidation; en los demás, clases de servicio con validadores propios |
+| Escritura            | EF Core 10 con Npgsql; TypeORM 1.1 (migraciones SQL); SQLAlchemy 2.1 con asyncpg (Alembic); JPA con Hibernate 7 (Flyway) |
+| Lectura              | SQL directo en todos: Dapper, `query()` de TypeORM, `text()` de SQLAlchemy y JDBC de Spring |
+| Mensajería           | RabbitMQ 4. .NET con MassTransit 8 (outbox e inbox sobre EF Core); TypeScript con amqplib, Python con aio-pika y Java con Spring AMQP, todos con el mismo formato (§5.1) y outbox e inbox propios |
 | API Gateway          | YARP 2                                                                      |
 | Base de datos        | PostgreSQL 17, una base por servicio                                        |
 | Correo               | Mailpit (simulado) en desarrollo; SMTP con STARTTLS en producción           |
 | Frontend             | Next.js 16, React 19, TypeScript, Tailwind CSS 4                            |
-| Documentación de API | OpenAPI por servicio                                                        |
-| Pruebas              | xUnit (dominio y casos de uso), JUnit 5 (Notification), Vitest y Testing Library (frontend) |
+| Documentación de API | OpenAPI por servicio (Scalar en .NET, Swagger en NestJS, FastAPI y springdoc) |
+| Pruebas              | xUnit (.NET), Vitest (Sales, Inventory y frontend, con Testing Library), pytest (Motorcycle), JUnit 5 (Notification) |
 | Contenedores         | Docker y Docker Compose; Caddy como proxy HTTPS en producción               |
 
 MassTransit 9 y MediatR 13 pasaron a licencia comercial; por eso se fijan las versiones 8 y 12, que
-siguen siendo libres.
+siguen siendo libres. La ficha técnica en PDF pasó de QuestPDF a reportlab (licencia BSD) junto con
+Motorcycle.

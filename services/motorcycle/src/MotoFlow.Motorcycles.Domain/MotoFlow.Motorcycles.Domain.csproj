@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\..\shared\MotoFlow.BuildingBlocks.Domain\MotoFlow.BuildingBlocks.Domain.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="MotoFlow.Motorcycles.Tests" />
-  </ItemGroup>
-</Project>
